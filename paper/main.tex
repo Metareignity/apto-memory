@@ -1,0 +1,350 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[margin=0.72in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{microtype}
+\usepackage{cite}
+\usepackage{xcolor}
+\usepackage{placeins}
+\usepackage{tcolorbox}
+\usepackage{caption}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!60!black,
+  citecolor=blue!60!black,
+  urlcolor=blue!60!black
+}
+\raggedbottom
+\makeatletter\setlength{\@fptop}{0pt}\makeatother
+
+\title{\textbf{\textsc{apto-memory}:\\Verifiable Zero-Token Procedural Skill Compilation\\with Bayesian Drift Diagnosis}}
+
+\author{
+  M Hammad Masood\\
+  \href{https://metareignity.com}{Metareignity}\thanks{Code, benchmark telemetry, pure-Python wheel, and reproduction scripts: \url{https://github.com/Metareignity/apto-memory}}
+}
+
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Standard tool-using LLM agents run full autoregressive decoding, prompt assembly, and network round-trips on every step even when executing recurring multi-step workflows across distinct entities. Text-based memory systems (\textsc{TextRAG}) reduce cold-start rediscovery but continue spending prompt tokens to inject unverified prose hints that break silently under schema drift. We introduce \textsc{apto-memory}~(v1.1), a pure-Python-stdlib (1{,}020 non-blank LOC, zero runtime dependencies) neuro-symbolic procedural memory kernel structured as a Kautz Type~2 verification firewall. Once an LLM solves a workflow, \textsc{apto-memory} lifts the trace into a variable-bound, SHA-256-verified \texttt{MacroSkill} with dynamic output-variable binding, replays it deterministically at \emph{zero LLM calls} on unseen entities, separates transient execution glitches from structural drift via a decayed Shannon-entropy \texttt{OutcomeDist} classifier (\texttt{NOISE} vs.\ \texttt{LATENT\_SPLIT}), repairs drifted steps via mutually exclusive branching melts, and gates invocation with a conjugate \texttt{BetaUtilityGate}.
+
+Across a blind, symbol-disjoint 1{,}200-episode \textsc{LOCKED\_BENCH} evaluation ($N=5$ seeds), \textsc{apto-memory} cuts proposer calls by \textbf{84.91\%} (1{,}047$\to$158; $p_{\mathrm{perm}}=0.0625$) and simulated tokens by \textbf{92.02\%} (413{,}860$\to$33{,}022) with zero stale-memory errors (vs.\ 5 for \textsc{TextRAG}), lowering noisy-phase calls by \textbf{76.47\%} (68$\to$16) over deterministic invalidation. In live real-filesystem benchmarks across three vendor families (12 episodes each, pacing sleep excluded), \textsc{apto-memory} cuts calls by \textbf{76.47\%} / tokens by \textbf{71.82\%} (\textbf{3.88$\times$} faster) on Google \texttt{gemini-3.5-flash-lite} and calls by \textbf{87.64\%} / tokens by \textbf{86.63\%} (\textbf{7.41$\times$} faster) on Alibaba \texttt{qwen4-35b-a3b}, both with zero \texttt{v1} retention calls. During live cross-vendor distillation (\texttt{qwen4-35b-a3b} $\to$ \texttt{NONE} $\to$ \texttt{deepseek-v4.1-flash-1214}), one compiled JSONL skill solves 5/5 \texttt{v1} episodes with \emph{no active model} (flake absorption \textbf{232.3$\times$} faster than cold start) and rescues DeepSeek from its standalone 0/7 \texttt{v1} loop (\textbf{255.9$\times$} faster). Finally, we report negative-result boundaries on \textsc{BFCL~V4} \texttt{multi\_turn\_base} (\texttt{qwen4-max}, $n=6$; \texttt{glm-5.4}, $n=8$), where native parallel tool calling and 92.71\%--93.86\% prompt caching produce \texttt{macro\_invocations=0} and CIs spanning zero.
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+
+Tool-using language model agents interleave autoregressive reasoning with external tool execution on every step~\cite{yao2023react}. In operational settings---service remediation, CI/CD pipelines, ticket triage, and Model Context Protocol (MCP) gateways---the same causal workflow recurs across hundreds of distinct entities (\texttt{svc\_00}, \texttt{svc\_01}, \dots, \texttt{svc\_N}). Re-invoking the LLM at every step pays an \emph{always-on inference rent}: redundant API calls, prompt tokens, latency, and exposure to stochastic reasoning failures.
+
+Retrieval-augmented agent memory mitigates rediscovery by storing trajectories or prose lessons and injecting them into future prompts~\cite{zhao2024expel,wang2025awm,chhikara2025mem0,rasmussen2025zep}. Offloading recurring procedures to compiled, zero-token symbolic skills raises two systems questions:
+\begin{enumerate}
+  \item \textbf{Noise vs.\ drift under zero-LLM execution.} When a compiled step produces an unexpected diff, an online monitor must absorb isolated transient I/O flakes without triggering costly replanning, yet escalate genuine schema drift ($\mathrm{v1}\to\mathrm{v2}$) without losing previously learned regimes.
+  \item \textbf{Safe cross-vendor portability.} Compiled skills must pass strict operator, precondition, effect, and cryptographic integrity checks so a skill authored by one vendor's model can execute safely under another model---or with no model at all.
+\end{enumerate}
+
+\paragraph{Amortized Invocation Law.}
+Let $f_{\mathrm{slow}} + f_{\mathrm{fast}} = 1$ be the fractions of steps handled by the neural proposer (cold start and contradiction patches) versus the verified symbolic fast path (including zero-LLM flake retries). Analogous to Amdahl's Law for heterogeneous execution, per-step expected cost satisfies:
+\begin{equation}
+  C_{\mathrm{total}} = C_{\mathrm{tool}} + f_{\mathrm{slow}}\,C_{\mathrm{prop}} + f_{\mathrm{fast}}\,C_{\mathrm{sym}} + C_{\mathrm{compile}},
+  \label{eq:amortized}
+\end{equation}
+where $C_{\mathrm{prop}} \gg C_{\mathrm{sym}}$ and $C_{\mathrm{compile}}$ is amortized across episodes. Thus the speedup ceiling approaches $1/f_{\mathrm{slow}}$ on repetitive multi-step workflows (large on \textsc{LOCKED\_BENCH} and \texttt{WorkspaceCLIAdapter}), whereas it saturates near $1\times$ when low repetition or parallel function calling keeps $f_{\mathrm{fast}}\approx 0$ (\textsc{BFCL~V4}).
+
+\paragraph{Contributions.}
+\begin{enumerate}
+  \item \textbf{\textsc{apto-memory} v1.1:} A pure-stdlib Kautz Type~2 verification kernel (1{,}020 non-blank LOC, zero dependencies, zero \texttt{pickle}, zero built-in \texttt{hash()}) supporting variable lifting, dynamic output-variable binding, SHA-256 JSONL portability, and drop-in MCP middleware (\texttt{apto-mcp-proxy}).
+  \item \textbf{Analytical drift triage and zero-forgetting melts:} Decayed Shannon-entropy \texttt{OutcomeDist} classification (\texttt{CLEAN}, \texttt{NOISE}, \texttt{LATENT\_SPLIT}) with exact minimum-history threshold ($n \ge 5$ at $\gamma=0.98$) and mutually exclusive branching melts guarded by \texttt{BetaUtilityGate}.
+  \item \textbf{Confound-aware multi-regime evaluation:} Blind symbol-disjoint \textsc{LOCKED\_BENCH} (1{,}200 episodes), three-vendor real-filesystem replication (Gemini, Qwen, DeepSeek) with explicit \texttt{pace\_sleep\_ms} exclusion, live cross-vendor distillation with a step-level forensic audit of \texttt{svc\_06}, and honest negative results on \textsc{BFCL~V4} and \textsc{AppWorld}.
+\end{enumerate}
+
+\newpage
+\section{Related Work}
+\label{sec:related}
+
+\paragraph{Tool-use agents and evaluation.}
+ReAct~\cite{yao2023react} established interleaved thought--action--observation loops. \textsc{AppWorld}~\cite{trivedi2024appworld} benchmarks interactive coding over 457 APIs requiring control flow and loops, while \textsc{BFCL}~\cite{patil2025bfcl} evaluates multi-turn function calling with official state-based checkers; both ground our empirical scope boundaries.
+
+\paragraph{Semantic and episodic agent memory.}
+\textsc{Voyager}~\cite{wang2023voyager} stores LLM-generated code in a vector library. \textsc{ExpeL}~\cite{zhao2024expel} and Agent Workflow Memory~\cite{wang2025awm} extract natural-language insights and workflow snippets injected into prompts. General memory frameworks---MemGPT~\cite{packer2023memgpt}, Zep~\cite{rasmussen2025zep}, and Mem0~\cite{chhikara2025mem0}---optimize retrieval of conversational facts and preferences. These systems are orthogonal to \textsc{apto-memory}: semantic memory recalls \emph{what is true}, whereas \textsc{apto-memory} compiles \emph{how to execute state transitions deterministically} without per-step decoding or prompt injection.
+
+\paragraph{Zero-token execution and compiled skill memory.}
+Recent 2026 systems pivot from retrieval to compilation: Progressive Crystallization~\cite{malik2026progressive} promotes exploratory AIOps paths into deterministic zero-token workflows; Zero-Mem~\cite{xiao2026zeromem} removes LLM calls from memory retrieval; Muscle Memory~\cite{omran2026muscle} advocates compiling recurring intents into specialist routines rather than retrieving text; BASM~\cite{lin2026basm} mitigates the ``skill imitation trap'' using explicit boundary cues; and Recuris~\cite{yu2026recuris} splits working and experiential memory with meta-agent diagnosis. \textsc{apto-memory} contributes a minimal zero-dependency Type~2 kernel combining exact STRIPS verification~\cite{fikes1971strips}, Plotkin anti-unification~\cite{plotkin1970note}, a closed-form entropy boundary for noise vs.\ drift, and cross-vendor JSONL portability.
+
+\paragraph{Neuro-symbolic verification.}
+In Kautz's taxonomy~\cite{kautz2022third}, \textsc{apto-memory} implements a \textbf{Type~2} architecture: a deterministic symbolic kernel invokes neural networks strictly as constrained slow-path subroutines, rejecting schema-invalid actions and tamper-modified skills prior to execution.
+
+\section{System Architecture: \textsc{apto-memory} v1.1}
+\label{sec:arch}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.96\textwidth]{figures/fig1_architecture.pdf}
+  \caption{\textbf{\textsc{apto-memory} isolates slow-path neural proposing behind a Kautz Type~2 verification firewall.} Once a trajectory is lifted into a \texttt{MacroSkill}, routine executions remain entirely inside the dashed boundary with zero LLM wakeups. Transient flakes route through \texttt{NOISE} absorb-and-retry; persistent contradictions escalate exactly once as a structured \texttt{ContradictionPacket}.}
+  \label{fig:arch}
+\end{figure*}
+
+\begin{tcolorbox}[colback=blue!3!white,colframe=blue!45!black,boxrule=0.7pt,arc=2mm,left=6pt,right=6pt,top=5pt,bottom=5pt,halign title=left,title=\textbf{\small Execution Trace: Cross-Vendor Run (\texttt{WorkspaceCLIAdapter})}]
+\small
+\textbf{Ep~0 (\texttt{svc\_00, v1} --- \texttt{qwen4-35b-a3b}):} Cold start solves in 8 calls / 6{,}909.9\,ms, compiles \texttt{sk\_1301e3c66b2a6ead}, and writes SHA-256 JSONL.\\
+\textbf{Ep~1--4 (\texttt{svc\_01..04, v1} --- \texttt{NONE}):} Zero-model replay in 29.0--36.8\,ms (0 calls, 0 tokens).\\
+\textbf{Ep~5 (\texttt{svc\_05, v1} + \texttt{set\_env} flake --- \texttt{NONE}):} \texttt{OutcomeDist} classifies \texttt{NOISE}, retries once, finishes in 29.7\,ms (232.3$\times$ vs.\ cold start).\\
+\textbf{Ep~6 (\texttt{svc\_06, v2} --- \texttt{deepseek}):} First \texttt{v2} mismatch hits \texttt{NOISE} on no-op \texttt{migrate\_schema}, retries, completes in 36.8\,ms (0 calls).\\
+\textbf{Ep~7 (\texttt{svc\_07, v2} --- \texttt{deepseek}):} Second mismatch triggers \texttt{LATENT\_SPLIT}; 3 calls melt \texttt{v1} with \texttt{neg=[schema(\$v0,v2)]}.\\
+\textbf{Ep~8 (\texttt{svc\_08, v1} --- \texttt{deepseek}):} Preserved \texttt{v1} skill rescues DeepSeek from its 0/7 loop in 27.0\,ms (0 calls, 255.9$\times$).\\
+\textbf{Ep~9 (\texttt{svc\_09, v2} --- \texttt{deepseek}):} Guarded fallback safely rejects mistyped sibling, compiles clean \texttt{sk\_33320136ce9efa74}.
+\end{tcolorbox}
+
+Figure~\ref{fig:arch} summarizes the lifecycle; complete kernel parameters and model configurations appear in Appendix~A (Tables~\ref{tab:hparams}--\ref{tab:parity}).
+
+\subsection{Variable-Bound Lifting and Dynamic Output Binding}
+States are immutable, canonically sorted sets of ground STRIPS facts~\cite{fikes1971strips} $f=(r,(a_1,\dots,a_k))$, yielding effect diffs $\Delta(s,s')=(s'\setminus s,\, s\setminus s')$. All IDs use \texttt{hashlib.blake2b(sort\_keys=True, digest\_size=16)} with zero calls to Python's salted built-in \texttt{hash()}, guaranteeing byte-identical serialization across arbitrary \texttt{PYTHONHASHSEED} values.
+
+Given a solved trace $\tau=\{(s_t,a_t,s_{t+1})\}_{t=0}^{T-1}$, \texttt{SkillCompiler} replaces concrete constants with canonical variables \texttt{\$v0, \$v1, \dots} in deterministic order, retaining minimal frame preconditions (facts deleted at $t$ or later, plus facts referencing dynamically created values). Two concrete skills with matching operator skeletons generalize via Plotkin anti-unification~\cite{plotkin1970note}. During replay, \texttt{\_bind\_diff\_outputs} (v1.1) incrementally extends the binding map $\theta$ whenever step $t$'s observed diff instantiates unbound output variables required by later steps.
+
+\subsection{Decayed Entropy Drift Monitor (\texttt{OutcomeDist})}
+Each step stores a sparse exponentially decayed histogram over lifted effect-diff digests ($\gamma=0.98$): $w_k \leftarrow \gamma w_k + \mathbb{1}[k=d]$, $W=\sum_k w_k$, $p_k = w_k/W$, $H = -\sum_k p_k \log_2 p_k$. Ordering $p_{(1)} \ge p_{(2)}$:
+{\small\begin{equation}
+  \mathrm{classify} = \begin{cases}
+    \texttt{CLEAN} & |\mathcal{D}|\le 1 \;\text{or}\; p_{(1)}\ge 0.95,\\
+    \texttt{LATENT\_SPLIT} & p_{(2)}\ge 0.20\\
+                           & \quad\text{or}\; (H\ge 0.75 \land W\ge 3),\\
+    \texttt{NOISE} & p_{(1)}\ge 0.80 \land H<0.75,\\
+    \texttt{LATENT\_SPLIT} & \text{otherwise.}
+  \end{cases}
+  \label{eq:classify}
+\end{equation}}
+\textbf{Exact noise-absorption bound.} After $n$ consecutive identical outcomes followed by one mismatch under decay $\gamma$, $w'_{\mathrm{ok}}=\sum_{j=1}^n \gamma^j$ and $w'_{\mathrm{err}}=1$, giving $p_{(2)}=1/(1+w'_{\mathrm{ok}})$. Thus the first mismatch classifies as \texttt{NOISE} iff $w'_{\mathrm{ok}}>4$. At $\gamma=0.98$: $n=4$ yields $w'_{\mathrm{ok}}=3.804$ ($p_{(2)}=0.208 \Rightarrow$ \texttt{LATENT\_SPLIT}), whereas $n=5$ yields $w'_{\mathrm{ok}}=4.708$ ($p_{(2)}=0.175$, $H=0.669 \Rightarrow$ \texttt{NOISE}). With sparse evidence the monitor fails safe into splitting; once stable history accrues, isolated flakes self-heal at zero LLM cost (Figure~\ref{fig:boundary}).
+
+\subsection{Surgical Branching Melt and \texttt{BetaUtilityGate}}
+On \texttt{LATENT\_SPLIT}, \texttt{AptoRuntime} emits a single \texttt{ContradictionPacket} (failing state, $\le 5$ passing contexts, expected/observed diffs, entropy $H$). For a valid branch patch $(g^+, g^-, a_{\mathrm{rep}}, \widehat{\Delta}_{\mathrm{rep}})$, \texttt{surgical\_melt} appends negative guard $g^-$ at step $i$ of original skill $\pi$ and spawns sibling $\pi_{\mathrm{sib}}$ with positive guard $g^+$. Whenever $g^+=g^-=\{g\}$, $\pi'$ and $\pi_{\mathrm{sib}}$ are strictly mutually exclusive on every state $s_i$: $\theta(g)\notin s_i$ and $\theta(g)\in s_i$ cannot both hold, preserving $\pi'$'s historical regime unaltered.
+
+Each skill tracks a conjugate $\mathrm{Beta}(\alpha,\beta)$ reliability posterior (prior $(2,1)$, mean $\hat{p}=\alpha/(\alpha+\beta)$) and is invoked only when $\hat{p}\ge p_{\min}$ ($0.65$) and expected net savings $\hat{p}\,\bar{k}_{\mathrm{saved}}C_{\mathrm{prop}}-(1-\hat{p})\,\bar{s}_{\mathrm{skill}}C_{\mathrm{step}}>0$ ($C_{\mathrm{prop}}=10, C_{\mathrm{step}}=1$).
+
+\subsection{Tamper-Evident Store and \texttt{MCPToolProxy}}
+\texttt{SkillStore} writes canonical JSONL records tagged with per-record SHA-256 digests (\texttt{zero pickle}); any altered byte raises \texttt{ValueError} on load. \texttt{MCPToolProxy} (210 non-blank LOC, pure stdlib) wraps callable or stdio MCP JSON-RPC~2.0 tool servers (\texttt{tools/list}, \texttt{tools/call}) with frozen \texttt{AptoRuntime}, exposing CLI entrypoint \texttt{apto-mcp-proxy} (Appendix~D).
+
+\section{Experimental Setup}
+\label{sec:exp}
+
+\paragraph{Metering and statistics.}
+All benchmarks executed sequentially on one Windows~11 host (AMD Ryzen~7~7730U, AC power, \texttt{PythonProcs=0}). All 30 frozen source files passed SHA-256 verification before and after runs (Appendix~A). Client-side rate-limit pacing and retry backoff (\texttt{pace\_sleep\_ms}) were recorded separately and subtracted from \texttt{wall\_ms}. Following~\cite{patil2025bfcl}, every paired table reports 10{,}000-resample paired bootstrap 95\% CIs (\texttt{seed=2026}), exact paired Student-$t$ 95\% CIs, and exact two-sided paired sign-flip permutation $p$-values ($2^5=32$ flips for \textsc{LOCKED\_BENCH}, $2^{12}=4{,}096$ flips for live 12-episode runs, $2^n$ for \textsc{BFCL~V4}).
+
+\paragraph{Splits and anti-rigging.}
+\textsc{LOCKED\_BENCH} used strictly held-out evaluation seeds \texttt{100--104} with zero shared operator names, relation names, entity prefixes, or drift attributes with \textsc{DEV\_BENCH}; all locked telemetry files used non-overwrite guards. API keys were read strictly from process environment variables and scanned absent from every release file.
+
+\paragraph{Benchmarks.}
+\begin{itemize}
+  \item \textbf{Blind \textsc{LOCKED\_BENCH} (1{,}200 episodes):} 5 seeds $\times$ 60 episodes $\times$ 4 modes across four 15-episode phases: $A$ (clean G1/G2/G3), $B$ (transient noise), $C$ (schema drift), and $D$ (compound workflows + 7 adversarial trap episodes/seed).
+  \item \textbf{Three-Vendor Real-Filesystem Suite (\texttt{WorkspaceCLIAdapter}):} Real disk directories (\texttt{service.json}, \texttt{.env}, \texttt{.service.lock}, \texttt{schema\_version.txt}) verified directly from disk across 12 episodes: \texttt{svc\_00..04} clean \texttt{v1}, \texttt{svc\_05} \texttt{v1} with \texttt{set\_env} flake, \texttt{svc\_06} clean \texttt{v1}, \texttt{svc\_07..08} drifted \texttt{v2}, \texttt{svc\_09..10} \texttt{v1} retention checks, and \texttt{svc\_11} \texttt{v2}.
+  \item \textbf{Cross-Vendor Distillation:} 10 episodes sharing one JSONL store: \texttt{svc\_00 v1} (\texttt{qwen4-35b-a3b}), \texttt{svc\_01..05 v1} (\texttt{\_NullProposer} \texttt{NONE}, flake on \texttt{svc\_05}), and \texttt{svc\_06..09} (\texttt{deepseek-v4.1-flash-1214}; \texttt{v2, v2, v1, v2}).
+  \item \textbf{Scope Boundary (\textsc{BFCL~V4} \& \textsc{AppWorld}):} Paired resumable runs on \textsc{BFCL~V4} \texttt{multi\_turn\_base} (\texttt{bfcl-eval 2026.3.23}, unmodified official \texttt{multi\_turn\_checker}) with \texttt{qwen4-max} ($n=6$ pairs) and \texttt{glm-5.4} ($n=8$ pairs before free-quota cap), plus qualitative dev observations on \textsc{AppWorld}~\cite{trivedi2024appworld}.
+\end{itemize}
+
+\paragraph{Baselines.}
+\texttt{Stateless-Proposer} / \texttt{Stateless-Live} (fresh LLM call every step), \texttt{Proposer-Plus-TextRAG} (injected prose hints), \texttt{Apto-Memory-Deterministic} (melts on every mismatch), and \texttt{Apto-Memory-Probabilistic} / \texttt{Apto-Memory-Live} (full kernel).
+
+\section{Results}
+\label{sec:results}
+
+\input{tables/generated_tables.tex}
+
+\subsection{Fast-Path Cost Breakdown}
+Table~\ref{tab:cost_breakdown} measures single-episode execution directly. On \texttt{WorkspaceCLIAdapter}, cold-start LLM planning takes 6{,}909.9\,ms (8 calls). Compiled zero-model replay averages 33.0\,ms (\textbf{209.5$\times$} faster) on clean \texttt{v1}, 29.7\,ms (\textbf{232.3$\times$}) with a live transient flake, and 27.0\,ms (\textbf{255.9$\times$}) during DeepSeek's \texttt{v1} rescue. Inside \textsc{LOCKED\_BENCH}, the symbolic kernel averages just 0.317\,ms/episode across 300 episodes while eliminating 84.91\% of proposer calls.
+
+\subsection{Blind \textsc{LOCKED\_BENCH} (1{,}200 Episodes)}
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.94\textwidth]{figures/fig2_locked_bench.pdf}
+  \caption{\textbf{Compiled symbolic execution slashes cumulative proposer calls and separates noise from drift.} (A)~Mean cumulative proposer calls per seed ($\pm 1$\,SD shaded) across Phases A--D on blind \textsc{LOCKED\_BENCH}. (B)~Phase-by-phase total calls comparing deterministic vs.\ probabilistic triage: \texttt{NOISE} absorption cuts Phase-B calls by 76.47\% (68$\to$16; 22$\to$5 melts) at the cost of a 1-episode detection lag in Phase~C (20$\to$32 calls; 5 melts each).}
+  \label{fig:locked}
+\end{figure*}
+
+Tables~\ref{tab:locked_bench}--\ref{tab:locked_ci} and Figure~\ref{fig:locked} show 100.0\% solve rate across all four modes. \texttt{Apto-Memory-Probabilistic} reduces calls 1{,}047$\to$158 (\textbf{$-$84.91\%}, 6.63$\times$ fewer; $p_{\mathrm{perm}}=0.0625$) and simulated tokens 413{,}860$\to$33{,}022 (\textbf{$-$92.02\%}), executing 89.27\% of steps from compiled skills. \texttt{TextRAG} trims tokens by 18.23\% via shorter prose prompts yet raises calls (1{,}052 vs.\ 1{,}047) and triggers \textbf{5 stale-memory errors} in Phase~C (vs.\ 0 for both \textsc{apto-memory} variants).
+
+Comparing \texttt{Apto-Memory-Prob} against \texttt{Apto-Memory-Det} validates the exact precision--recall tradeoff from Eq.~\eqref{eq:classify}: in noisy Phase~B, probabilistic triage absorbs 17 flakes (22$\to$5 melts, 68$\to$16 calls, \textbf{$-$76.47\%}). On the first drifted episode of Phase~C after clean history, it absorbs one mismatch per family before escalating (+12 calls, 32 vs.\ 20), achieving identical melt counts (5 vs.\ 5) and fewer Phase-D calls (65 vs.\ 70).
+
+\subsection{Three-Vendor Real-Filesystem Replication}
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.94\textwidth]{figures/fig3_three_vendor.pdf}
+  \caption{\textbf{Consistent multi-vendor gains whenever the base model solves cold start.} Identical 12-episode real-filesystem schedule (\texttt{pace\_sleep\_ms} excluded; 0 schema rejections). DeepSeek loops on \texttt{v1} without thinking tokens (120-call fuse hit in both modes), yet \textsc{apto-memory} doubles its solve rate (8.33\%$\to$16.67\%) by compiling and replaying \texttt{v2}.}
+  \label{fig:three_vendor}
+\end{figure*}
+
+Tables~\ref{tab:three_vendor}--\ref{tab:three_vendor_ci} and Figure~\ref{fig:three_vendor} confirm significant reductions on both models that solve cold start ($p_{\mathrm{perm}}\le 0.0010$ on calls and tokens; $p_{\mathrm{wall}}\le 0.0015$):
+\begin{itemize}
+  \item \textbf{Google \texttt{gemini-3.5-flash-lite}:} 100\%$\to$100\% solved; calls 68$\to$16 (\textbf{$-$76.47\%}); tokens 31{,}428$\to$8{,}855 (\textbf{$-$71.82\%}); pure wall time 80.7\,s$\to$20.8\,s (\textbf{3.88$\times$}, excl.\ 301.5\,s/67.5\,s pacing sleep); 2 melts, 2 flakes absorbed, \textbf{0} \texttt{v1} retention calls.
+  \item \textbf{Alibaba \texttt{qwen4-35b-a3b}:} 100\%$\to$100\% solved; calls 89$\to$11 (\textbf{$-$87.64\%}); tokens 41{,}353$\to$5{,}527 (\textbf{$-$86.63\%}); pure wall time 81.7\,s$\to$11.0\,s (\textbf{7.41$\times$}, excl.\ 44.0\,s/5.0\,s sleep); 1 melt on \texttt{svc\_08} mastered \texttt{svc\_09..11} in 0 calls each (89.58\% skill steps).
+  \item \textbf{DeepSeek \texttt{deepseek-v4.1-flash-1214}:} Looped on \texttt{v1} (0/7, hitting the 120-call fuse in both modes; $\Delta$calls CI $[-0.50, +0.50]$), yet compiling its successful \texttt{v2} solve doubled solve rate (8.33\%$\to$16.67\%) and trimmed pure wall time 105.4\,s$\to$91.5\,s (\textbf{1.15$\times$}).
+\end{itemize}
+
+\subsection{Cross-Vendor Distillation \& \texttt{svc\_06} Audit}
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.92\textwidth]{figures/fig4_cross_vendor.pdf}
+  \caption{\textbf{One JSONL skill distilled by \texttt{qwen4-35b-a3b} drives zero-model execution and rescues \texttt{deepseek-v4.1-flash-1214}.} Log-scale pure wall time (top) and API calls (bottom) across Episodes 0--9 (10/10 solved, 17 total calls, 8{,}615 tokens).}
+  \label{fig:cross}
+\end{figure*}
+
+Table~\ref{tab:cross_vendor} and Figure~\ref{fig:cross} show \textbf{10/10 (100\%)} completion. Phase~2 ran exclusively under \texttt{\_NullProposer} (\texttt{NONE}), solving all 5 \texttt{v1} episodes in 29.0--36.8\,ms (absorbing the \texttt{set\_env} flake on \texttt{svc\_05} in 29.7\,ms, \textbf{232.3$\times$} faster than cold start). On \texttt{svc\_08 (v1)}, Qwen's preserved skill rescued DeepSeek in 27.0\,ms at 0 calls (\textbf{255.9$\times$} faster).
+
+\begin{figure*}[t]
+  \centering
+  \begin{minipage}[t]{0.49\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/fig5_outcome_boundary.pdf}
+    \caption{\textbf{Exact \texttt{OutcomeDist} decision plane ($\gamma=0.98$) and traced \texttt{svc\_06/svc\_07} trajectory.} Six clean \texttt{v1} steps put the first \texttt{v2} mismatch inside \texttt{NOISE} ($p_{(2)}=0.152$); the second pushes step~3 into \texttt{LATENT\_SPLIT}.}
+    \label{fig:boundary}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.49\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/fig6_bfcl_boundary.pdf}
+    \caption{\textbf{Effect-size forest plot contrasting recurring stateful CLIs against low-repetition \textsc{BFCL~V4}.} Gains are strictly negative when models solve repetitive multi-step workflows, while \textsc{BFCL~V4} CIs span zero with zero macro invocations.}
+    \label{fig:forest}
+  \end{minipage}
+\end{figure*}
+
+\textbf{Forensic ground truth on \texttt{svc\_06 (v2)}.} Companion skill snapshots (\texttt{sk\_1301e3c66b2a6ead}) explain why \texttt{svc\_06} passed with \texttt{calls=0, noise\_absorbed=1}: Qwen's \texttt{svc\_00 (v1)} trace included three harmless \texttt{v1} no-op \texttt{migrate\_schema} calls (\texttt{expected\_diff=\{\}}). On \texttt{svc\_06 (v2)}, step~3 genuinely migrated the schema (\texttt{added=[migrated(svc\_06)]}). After $n=6$ clean \texttt{v1} observations, $p_{(2)}=0.152<0.20$ placed that first mismatch in \texttt{NOISE} (Figure~\ref{fig:boundary}), triggering one automatic retry (\texttt{steps=9, skill\_steps=9}); because \texttt{svc\_06} was already migrated, retry emitted \texttt{added=[]} and completed at 0 calls (36.8\,ms). On \texttt{svc\_07 (v2)}, the second mismatch triggered \texttt{LATENT\_SPLIT} (\texttt{melts=1}, 3 DeepSeek calls). DeepSeek attached the exact \texttt{neg=[schema(\$v0,v2)]} guard to Qwen's \texttt{v1} skill, yet typed \texttt{'v1'} on sibling \texttt{skb\_04f572010dad0c09}; \texttt{svc\_09 (v2)} therefore safely fell back to 6 primitive calls and compiled clean 6-step \texttt{sk\_33320136ce9efa74} without corrupting \texttt{v1}.
+
+\subsection{Negative Results: \textsc{BFCL~V4} \& \textsc{AppWorld}}
+
+Table~\ref{tab:bfcl_boundary} and Figure~\ref{fig:forest} quantify where linear macros saturate. Across 14 paired \textsc{BFCL~V4} entries (243 \texttt{Apto-Memory-Live} calls, 0 schema rejections), \textbf{\texttt{macro\_invocations==0}}. Point deltas on \texttt{qwen4-max} ($-17.09\%$ calls, $p_{\mathrm{perm}}=0.5000$) and \texttt{glm-5.4} ($-15.61\%$ calls, $p_{\mathrm{perm}}=0.1797$, after Occam's Razor selection, probe stripping, $\le 4$-step caps, and turn compaction yielding 5 clean length 2--3 skills) reflect trajectory variance because zero macros fired. Modern models emit parallel \texttt{tool\_calls} collapsing 2-step bigrams (e.g., \texttt{cd}+\texttt{touch}) into single turns while providers already cache \textbf{92.71\%--93.86\%} of prompt prefixes. Similarly, parked \textsc{AppWorld}~\cite{trivedi2024appworld} preflight tests showed open-ended search, pagination, and branching loops exceed straight-line \texttt{MacroSkill} sequences.
+
+\section{Limitations and Future Work}
+\label{sec:limits}
+\begin{enumerate}
+  \item \textbf{Dead-step pruning.} As \texttt{svc\_06} exposed, cold-start traces retain harmless no-op calls (\texttt{expected\_diff=\{\}}). Adding no-op elimination during lifting removes spurious mismatch surfaces.
+  \item \textbf{Control-flow skills.} Adding verified bounded loops and conditionals is required to extend procedural compilation to dynamic API environments such as \textsc{AppWorld}.
+  \item \textbf{Live sample scale and topology.} Real-filesystem runs cover $n=12$ episodes per vendor on one 6-operator topology (budgeted for free-tier API quotas); multi-seed enterprise MCP suites remain future work.
+  \item \textbf{Native gateway runtime.} While pure Python stdlib maximizes auditability, an optional Rust/WASM execution engine for non-Python MCP gateways is planned for v2.0+.
+\end{enumerate}
+
+\FloatBarrier
+\section{Conclusion}
+\label{sec:conclusion}
+\textsc{apto-memory} separates neural exploration from deterministic execution through a 1{,}020-LOC pure-stdlib Kautz Type~2 firewall. Blind 1{,}200-episode \textsc{LOCKED\_BENCH}, three-vendor live filesystem runs, and cross-vendor distillation confirm dramatic call, token, and latency savings on recurring $\ge 3$--5-step stateful workflows---with principled noise absorption and zero forgetting---while transparent \textsc{BFCL~V4} and \textsc{AppWorld} boundaries clarify exactly when native parallel function calling wins instead.
+
+\section{Reproducibility}
+All figures, tables, paired statistics, and per-seed/per-episode audit rows regenerate offline from the seven SHA-256-checksummed JSONLs under \texttt{benchmarks/telemetry/} via:
+\begin{center}\small\ttfamily
+python scripts/verify\_paper\_numbers.py\\
+python scripts/build\_paper\_assets.py
+\end{center}
+No API keys, secrets, or human-subject data appear in the repository.
+
+\FloatBarrier
+\appendix
+\section{Complete Specifications \& Parity}
+\label{app:specs}
+
+Tables~\ref{tab:hparams} and~\ref{tab:parity} list exact kernel constants, model configurations, and frozen SHA-256 digests.
+
+\begin{table*}[t]
+\centering
+\caption{\textsc{apto-memory} v1.1 kernel parameters and SHA-256 frozen hashes (1{,}020 non-blank LOC total, zero runtime dependencies, zero built-in \texttt{hash()} calls).}
+\label{tab:hparams}
+\setlength{\tabcolsep}{4.5pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{ll}
+\toprule
+Component / Module & Exact Setting / SHA-256 \\
+\midrule
+\textbf{OutcomeDist} & Decay $\gamma=0.98$, prune $w_k \le 10^{-12}$, \texttt{CLEAN} ($p_{(1)}\ge 0.95$), \texttt{LATENT\_SPLIT} ($p_{(2)}\ge 0.20$ or $H\ge 0.75\land W\ge 3$), \texttt{NOISE} ($p_{(1)}\ge 0.80\land H<0.75$) \\
+\textbf{BetaUtilityGate} & Prior $\mathrm{Beta}(2,1)$, $p_{\min}=0.65$, $C_{\mathrm{prop}}=10.0$, $C_{\mathrm{step}}=1.0$, invoke iff $\hat{p}\ge p_{\min}\land \mathbb{E}[\Delta C]>0$ \\
+\textbf{SkillCompiler} & Canonical variables \texttt{\$v0, \$v1, \dots}, \texttt{max\_passing\_ctx=5}, dynamic output-diff binding, Plotkin LGG anti-unification, disjoint branch melt \\
+\textbf{Digest / Storage} & \texttt{hashlib.blake2b(digest\_size=16)} IDs; canonical JSONL with per-record SHA-256 (\texttt{zero pickle}); \texttt{PYTHONHASHSEED}-invariant \\
+\midrule
+\texttt{src/apto\_memory/\_\_init\_\_.py} & \texttt{\detokenize{cbda5d8fdc9aa0285a54f59f1452b522f222d80c238fc561a8877156f0c9579c}} \\
+\texttt{src/apto\_memory/schema.py} & \texttt{\detokenize{87542ed13e70f6fdd8d9283995cc3d3b1938d5b72091aecc3fd7924bc92f77b8}} \\
+\texttt{src/apto\_memory/belief.py} & \texttt{\detokenize{30db6c3a9779dd3e63485ca54cf8f78e9896b584e852105fb3f5de94e169e017}} \\
+\texttt{src/apto\_memory/protocols.py} & \texttt{\detokenize{f08dfe483935fea919009577bc1dc3e9f5c7ca5b53887f03e4c4243e902aaff6}} \\
+\texttt{src/apto\_memory/store.py} & \texttt{\detokenize{47b333c6213fb389d0ae348349d9090b0da884ab16673a97280d3fb06f281489}} \\
+\texttt{src/apto\_memory/compiler.py} & \texttt{\detokenize{c31f1ed97a59e5f75434a7c00d45213426fea96dee1a9ba15bc5b8174ec20f15}} \\
+\texttt{src/apto\_memory/runtime.py} & \texttt{\detokenize{ea4f19377fa1d3e891eeca87b3d11e6a265fdf348ea96f285971ce75449b9dee}} \\
+\midrule
+Release wheel / sdist & \texttt{apto\_memory-1.1.0-py3-none-any.whl} (59{,}183\,B, \texttt{\detokenize{cae370d610e13b8d7eb60981c5248cbaf176c384a38e0de22f66eee598da65dc}}) \\
+ & \texttt{apto\_memory-1.1.0.tar.gz} (54{,}821\,B, \texttt{\detokenize{6650786fde0c3a28dde35ae8d33f35a9b8d05ef8ba4c5e235d225bd95e4d4b90}}) \\
+\bottomrule
+\end{tabular}}
+\end{table*}
+
+\begin{table*}[t]
+\centering
+\caption{Model, endpoint dialect, auth mechanism, and benchmark configuration parity across all live evaluations.}
+\label{tab:parity}
+\setlength{\tabcolsep}{4.5pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llllll}
+\toprule
+Model & Provider / Dialect & Auth Mechanism & Thinking Config & Benchmark & Budget / Cap \\
+\midrule
+\texttt{gemini-3.5-flash-lite} & Google Generative Language & \texttt{x-goog-api-key} header & Default & WorkspaceCLI (12 eps) & 120 calls/mode \\
+\texttt{qwen4-35b-a3b} & Alibaba DashScope (\texttt{openai\_compat}) & Bearer header & \texttt{enable\_thinking: false} & WorkspaceCLI + Cross & 120 calls/mode \\
+\texttt{deepseek-v4.1-flash-1214} & Alibaba DashScope (\texttt{openai\_compat}) & Bearer header & \texttt{enable\_thinking: false} & WorkspaceCLI + Cross & 120 calls/mode \\
+\texttt{qwen4-max} & Alibaba DashScope (native tools) & Bearer header & \texttt{enable\_thinking: false} & \textsc{BFCL~V4} ($n=6$ pairs) & Free-quota cap \\
+\texttt{glm-5.4} & Alibaba DashScope (native tools) & Bearer header & Default (no field) & \textsc{BFCL~V4} ($n=8$ pairs) & Free-quota cap \\
+\bottomrule
+\end{tabular}}
+\end{table*}
+
+\section{Metering, Disjointness \& Schedules}
+\label{app:protocol}
+{\raggedright
+\begin{itemize}
+  \item \textbf{Single-host isolation:} All live runs enforced \texttt{BatteryStatus=2} (AC power), \texttt{PythonProcs=0}, and sequential execution. \texttt{pace\_sleep\_ms} (429 backoff + inter-call pacing) was logged independently and subtracted from \texttt{wall\_ms}.
+  \item \textbf{\textsc{LOCKED\_BENCH} disjointness:} Seeds 100--104 share zero entity prefixes, argument names, relation names, operator strings, or drift attributes with \textsc{DEV\_BENCH} (verified automatically by unit tests).
+  \item \textbf{Companion \texttt{svc\_06} snapshot check:} Original \texttt{sk\_1301e3c66b2a6ead} (\texttt{melts=0}) stored step-3 \texttt{expected\_diff=\{\}}. Post-\texttt{svc\_07}, DeepSeek set \texttt{neg\_pre\_facts=[schema(\$v0,v2)]} on \texttt{sk\_1301e3c66b2a6ead} (\texttt{melts=1}) and mistakenly wrote \texttt{schema(\$v0,v1)} on sibling \texttt{skb\_04f572010dad0c09}; \texttt{svc\_09} rejected both safely and compiled 6-step \texttt{sk\_33320136ce9efa74}.
+\end{itemize}\par}
+
+\section{Per-Seed \& Per-Episode Breakdown}
+\label{app:perseed}
+Tables~\ref{tab:perseed_locked}--\ref{tab:perentry_bfcl} report every individual locked seed, live episode pair, and \textsc{BFCL~V4} entry pair.
+
+\input{tables/perseed_tables.tex}
+
+\FloatBarrier
+\section{\texttt{MCPToolProxy} \& Verification Audit}
+\label{app:mcp}
+{\small\raggedright
+To make zero-token procedural memory immediately usable with modern agent tool servers, \texttt{src/apto\_adapters/mcp\_proxy.py} (210 non-blank LOC, pure stdlib) wraps any callable or stdio MCP JSON-RPC~2.0 server (\texttt{tools/list}, \texttt{tools/call}) with frozen \texttt{AptoRuntime} and persists SHA-256-verified JSONL skills. Its SHA-256 digest is:\\
+{\scriptsize\ttfamily 60413ba12e56bf4cb5e55ed91c455b6e\\8ca09b06c1d41efd5b6f9c6ef7e57394}\\
+Table~\ref{tab:mcp_audit} summarizes the isolated \texttt{--no-deps} wheel verification suite.\par}
+
+\begin{table}[t]
+\centering
+\caption{Isolated \texttt{--no-deps} wheel verification and security audit (\texttt{apto\_memory-1.1.0-py3-none-any.whl}, pure Python stdlib).}
+\label{tab:mcp_audit}
+\setlength{\tabcolsep}{4pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{llr}
+\toprule
+Check / Guarantee & Scope & Result \\
+\midrule
+Zero-dep wheel import & Outside source tree (\texttt{1.1.0}) & PASS \\
+CLI entrypoint & \texttt{apto-mcp-proxy --version/--help} & PASS \\
+SHA-256 tamper rejection & Mutated JSONL skill byte & \texttt{ValueError} \\
+\texttt{PYTHONHASHSEED} parity & Seeds \texttt{1} vs.\ \texttt{999} (kernel + MCP) & Byte-identical \\
+Built-in \texttt{hash()} / secrets & All release source, docs, telemetry & \texttt{0} / \texttt{0} leaks \\
+Frozen parity audit & 30 frozen files + release \texttt{src/} & \texttt{0} mismatches \\
+Release \texttt{pytest} suite & Against installed wheel & \textbf{12/12 passed} \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begingroup
+\scriptsize
+\setlength{\itemsep}{0.0pt}
+\setlength{\parskip}{0.0pt}
+\bibliographystyle{plain}
+\bibliography{references}
+\endgroup
+\end{document}

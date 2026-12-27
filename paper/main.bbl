@@ -1,0 +1,112 @@
+\begin{thebibliography}{10}
+
+\bibitem{chhikara2025mem0}
+Prateek Chhikara, Dev Khant, Saket Aryan, Taranjeet Singh, and Deshraj Yadav.
+\newblock {Mem0}: Building production-ready {AI} agents with scalable long-term
+  memory.
+\newblock {\em arXiv preprint arXiv:2504.19413}, 2025.
+
+\bibitem{fikes1971strips}
+Richard~E. Fikes and Nils~J. Nilsson.
+\newblock {STRIPS}: A new approach to the application of theorem proving to
+  problem solving.
+\newblock {\em Artificial Intelligence}, 2(3--4):189--208, 1971.
+
+\bibitem{kautz2022third}
+Henry Kautz.
+\newblock The third {AI} summer: {AAAI} robert s. engelmore memorial lecture.
+\newblock {\em AI Magazine}, 43(1):93--104, 2022.
+
+\bibitem{lin2026basm}
+Zihan Lin, Zhenyu Chen, Jiawen Wei, Xiaohan Wang, Jie Cao, Jiajun Chai, Wei
+  Lin, Guojun Yin, and Ran He.
+\newblock When not to imitate: Boundary-aware skill memory for reliable
+  tool-use {LLM} agents.
+\newblock {\em arXiv preprint arXiv:2608.22339}, 2026.
+
+\bibitem{malik2026progressive}
+Arun Malik.
+\newblock Progressive crystallization: Turning agent exploration into
+  deterministic, lower-cost workflows in production.
+\newblock {\em arXiv preprint arXiv:2607.07052}, 2026.
+
+\bibitem{omran2026muscle}
+Pouya~Ghiasnezhad Omran, Soujanya Lanka, Qin Zhang, and Tanya Dixit.
+\newblock Muscle memory for agents: Compile not merely retrieve.
+\newblock {\em arXiv preprint arXiv:2608.08995}, 2026.
+
+\bibitem{packer2023memgpt}
+Charles Packer, Sarah Wooders, Kevin Lin, Vivian Fang, Shishir~G. Patil, Ion
+  Stoica, and Joseph~E. Gonzalez.
+\newblock {MemGPT}: Towards {LLMs} as operating systems.
+\newblock {\em arXiv preprint arXiv:2310.08560}, 2023.
+
+\bibitem{patil2025bfcl}
+Shishir~G. Patil, Huanzhi Mao, Fanjia Yan, Charlie Cheng-Jie Ji, Vishnu Suresh,
+  Ion Stoica, and Joseph~E. Gonzalez.
+\newblock The berkeley function calling leaderboard ({BFCL}): From tool use to
+  agentic evaluation of large language models.
+\newblock In {\em Proceedings of the 42nd International Conference on Machine
+  Learning (ICML)}, volume 267 of {\em Proceedings of Machine Learning
+  Research}, pages 48371--48392. PMLR, 2025.
+
+\bibitem{plotkin1970note}
+Gordon~D. Plotkin.
+\newblock A note on inductive generalization.
+\newblock In Bernard Meltzer and Donald Michie, editors, {\em Machine
+  Intelligence}, volume~5, pages 153--163. Edinburgh University Press, 1970.
+
+\bibitem{rasmussen2025zep}
+Preston Rasmussen, Pavlo Paliychuk, Travis Beauvais, Jack Ryan, and Daniel
+  Chalef.
+\newblock Zep: A temporal knowledge graph architecture for agent memory.
+\newblock {\em arXiv preprint arXiv:2501.13956}, 2025.
+
+\bibitem{trivedi2024appworld}
+Harsh Trivedi, Tushar Khot, Mareike Hartmann, Ruskin Manku, Vinty Dong, Edward
+  Li, Shashank Gupta, Ashish Sabharwal, and Niranjan Balasubramanian.
+\newblock {AppWorld}: A controllable world of apps and people for benchmarking
+  interactive coding agents.
+\newblock In {\em Proceedings of the 62nd Annual Meeting of the Association for
+  Computational Linguistics (ACL)}, 2024.
+
+\bibitem{wang2023voyager}
+Guanzhi Wang, Yuqi Xie, Yunfan Jiang, Ajay Mandlekar, Chaowei Xiao, Yuke Zhu,
+  Linxi Fan, and Anima Anandkumar.
+\newblock Voyager: An open-ended embodied agent with large language models.
+\newblock {\em arXiv preprint arXiv:2305.16291}, 2023.
+
+\bibitem{wang2025awm}
+Zora~Zhiruo Wang, Jiayuan Mao, Daniel Fried, and Graham Neubig.
+\newblock Agent workflow memory.
+\newblock In {\em Proceedings of the 42nd International Conference on Machine
+  Learning (ICML)}, 2025.
+
+\bibitem{xiao2026zeromem}
+Yilin Xiao, Zhehan Zhu, Yujing Zhang, Jin Chen, Zijin Hong, Luyao Zhuang,
+  Qinggang Zhang, Shengyuan Chen, Xiaocao Ouyang, Lingfei Ren, and Xiao Huang.
+\newblock Zero-mem: Zero-token memory operations for {LLM} agents.
+\newblock {\em arXiv preprint arXiv:2607.29377}, 2026.
+
+\bibitem{yao2023react}
+Shunyu Yao, Jeffrey Zhao, Dian Yu, Nan Du, Izhak Shafran, Karthik Narasimhan,
+  and Yuan Cao.
+\newblock {ReAct}: Synergizing reasoning and acting in language models.
+\newblock In {\em International Conference on Learning Representations (ICLR)},
+  2023.
+
+\bibitem{yu2026recuris}
+Zhaochen Yu, Yingcheng Wu, Zhenfei Yin, Kaiyuan Chen, Zhe Zhao, Mengdi Wang,
+  Shuicheng Yan, and Ling Yang.
+\newblock Recursive experiential-working memory evolution for long-horizon
+  agent harnesses.
+\newblock {\em arXiv preprint arXiv:2608.24876}, 2026.
+
+\bibitem{zhao2024expel}
+Andrew Zhao, Daniel Huang, Quentin Xu, Matthieu Lin, Yong-Jin Liu, and Gao
+  Huang.
+\newblock {ExpeL}: {LLM} agents are experiential learners.
+\newblock In {\em Proceedings of the 38th AAAI Conference on Artificial
+  Intelligence (AAAI)}, 2024.
+
+\end{thebibliography}

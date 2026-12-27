@@ -1,0 +1,24 @@
+{
+  "title": "apto-memory: Verifiable Zero-Token Procedural Skill Compilation with Bayesian Drift Diagnosis",
+  "upload_type": "publication",
+  "publication_type": "preprint",
+  "description": "Pure-Python-stdlib (1,020 non-blank LOC, zero runtime dependencies) neuro-symbolic procedural memory kernel and empirical evaluation across blind LOCKED_BENCH (1,200 episodes), three-vendor live filesystem benchmarks (Gemini, Qwen, DeepSeek), cross-vendor skill transfer, and honest negative-result boundaries on BFCL V4.",
+  "version": "1.1.0",
+  "license": "mit",
+  "keywords": [
+    "neuro-symbolic AI",
+    "LLM agents",
+    "procedural memory",
+    "tool use",
+    "skill compilation",
+    "Model Context Protocol",
+    "reproducibility"
+  ],
+  "creators": [
+    {
+      "name": "Masood, M Hammad",
+      "affiliation": "Metareignity"
+    }
+  ],
+  "notes": "Link GitHub release tag v1.1.0 on https://github.com/Metareignity/apto-memory before minting a Zenodo DOI. Sealed JSONL telemetry checksums are in benchmarks/checksums.sha256."
+}

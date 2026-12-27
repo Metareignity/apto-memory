@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "apto-memory"
+version = "1.1.0"
+description = "Pure-stdlib neuro-symbolic procedural memory kernel compiling recurring tool trajectories into verifiable zero-token skills."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{name = "apto-memory contributors"}]
+keywords = ["agents", "neuro-symbolic", "procedural-memory", "tool-use", "mcp", "skill-compilation"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=7.0"]
+
+[project.scripts]
+apto-mcp-proxy = "apto_adapters.mcp_proxy:main"
+
+[tool.setuptools]
+packages = ["src", "src.apto_memory", "src.apto_adapters", "apto_memory", "apto_adapters"]
+
+[tool.setuptools.package-dir]
+src = "src"
+apto_memory = "compat/apto_memory"
+apto_adapters = "compat/apto_adapters"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

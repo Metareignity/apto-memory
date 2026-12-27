@@ -1,0 +1,84 @@
+% Auto-generated Appendix C per-seed/per-episode audit tables.
+
+\begin{table*}[t]
+\centering
+\caption{Per-seed \textsc{LOCKED\_BENCH} results (seeds 100--104, 60 episodes/seed). Ph-B C/M/NA: noisy-phase calls/melts/noise absorbed; Ph-C C/M/S: drift-phase calls/melts/stale-RAG errors.}
+\label{tab:perseed_locked}
+\setlength{\tabcolsep}{4.5pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lrrrrrrrrr}
+\toprule
+Mode & Seed & Solve\% & Calls $\downarrow$ & SimTok $\downarrow$ & Skill\% & Ph-B C/M/NA & Ph-C C/M/S & Ph-D Calls & CPU (ms) \\
+\midrule
+\texttt{Stateless} & 100 & 100.0\% & 209 & 82,620 & 0.0\% & 49/0/0 & 53/0/0 & 62 & 4.18 \\
+\texttt{Stateless} & 101 & 100.0\% & 211 & 83,380 & 0.0\% & 51/0/0 & 53/0/0 & 62 & 4.13 \\
+\texttt{Stateless} & 102 & 100.0\% & 208 & 82,240 & 0.0\% & 48/0/0 & 53/0/0 & 62 & 4.04 \\
+\texttt{Stateless} & 103 & 100.0\% & 209 & 82,620 & 0.0\% & 49/0/0 & 53/0/0 & 62 & 6.12 \\
+\texttt{Stateless} & 104 & 100.0\% & 210 & 83,000 & 0.0\% & 50/0/0 & 53/0/0 & 62 & 4.42 \\
+\texttt{TextRAG} & 100 & 100.0\% & 210 & 67,560 & 0.0\% & 49/0/0 & 54/0/1 & 62 & 9.04 \\
+\texttt{TextRAG} & 101 & 100.0\% & 212 & 68,192 & 0.0\% & 51/0/0 & 54/0/1 & 62 & 9.79 \\
+\texttt{TextRAG} & 102 & 100.0\% & 209 & 67,244 & 0.0\% & 48/0/0 & 54/0/1 & 62 & 8.96 \\
+\texttt{TextRAG} & 103 & 100.0\% & 210 & 67,560 & 0.0\% & 49/0/0 & 54/0/1 & 62 & 9.11 \\
+\texttt{TextRAG} & 104 & 100.0\% & 211 & 67,876 & 0.0\% & 50/0/0 & 54/0/1 & 62 & 9.84 \\
+\texttt{Apto-Det} & 100 & 100.0\% & 37 & 7,733 & 88.5\% & 10/4/0 & 4/1/0 & 14 & 20.43 \\
+\texttt{Apto-Det} & 101 & 100.0\% & 49 & 10,241 & 84.0\% & 22/6/0 & 4/1/0 & 14 & 19.51 \\
+\texttt{Apto-Det} & 102 & 100.0\% & 36 & 7,524 & 88.4\% & 9/3/0 & 4/1/0 & 14 & 20.08 \\
+\texttt{Apto-Det} & 103 & 100.0\% & 38 & 7,942 & 88.0\% & 11/4/0 & 4/1/0 & 14 & 21.08 \\
+\texttt{Apto-Det} & 104 & 100.0\% & 43 & 8,987 & 86.2\% & 16/5/0 & 4/1/0 & 14 & 19.64 \\
+\texttt{Apto-Prob} & 100 & 100.0\% & 31 & 6,479 & 89.9\% & 5/2/2 & 4/1/0 & 13 & 19.22 \\
+\texttt{Apto-Prob} & 101 & 100.0\% & 37 & 7,733 & 87.4\% & 8/2/4 & 7/1/0 & 13 & 19.38 \\
+\texttt{Apto-Prob} & 102 & 100.0\% & 29 & 6,061 & 90.0\% & 0/0/3 & 7/1/0 & 13 & 18.52 \\
+\texttt{Apto-Prob} & 103 & 100.0\% & 29 & 6,061 & 90.0\% & 0/0/4 & 7/1/0 & 13 & 18.86 \\
+\texttt{Apto-Prob} & 104 & 100.0\% & 32 & 6,688 & 89.1\% & 3/1/4 & 7/1/0 & 13 & 19.03 \\
+\bottomrule\end{tabular}}\end{table*}
+
+\begin{table*}[t]
+\centering
+\caption{Per-episode live \texttt{WorkspaceCLIAdapter} paired results (\texttt{Stateless-Live} / \texttt{Apto-Memory-Live}) across all three model families (36 episode pairs = 72 episodes; \texttt{pace\_sleep\_ms} excluded).}
+\label{tab:perep_live}
+\setlength{\tabcolsep}{3.8pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{rll|rrr|rrr|rrr}
+\toprule
+ & & & \multicolumn{3}{c|}{\texttt{gemini-3.5-flash-lite}} & \multicolumn{3}{c|}{\texttt{qwen4-35b-a3b}} & \multicolumn{3}{c}{\texttt{deepseek-v4.1-flash-1214}} \\
+Ep & Service & Ver/Flk & Sol & Calls (St/Ap) & Wall s (St/Ap) & Sol & Calls (St/Ap) & Wall s (St/Ap) & Sol & Calls (St/Ap) & Wall s (St/Ap) \\
+\midrule
+0 & svc\_00 & v1/-- & 1/1 & 6/5 & 5.34/7.42 & 1/1 & 7/8 & 6.05/6.88 & 0/0 & 16/16 & 13.79/12.22 \\
+1 & svc\_01 & v1/-- & 1/1 & 6/0 & 7.32/0.03 & 1/1 & 8/0 & 6.79/0.03 & 0/0 & 16/16 & 12.73/11.88 \\
+2 & svc\_02 & v1/-- & 1/1 & 5/0 & 4.73/0.04 & 1/1 & 8/0 & 7.03/0.03 & 0/0 & 16/16 & 13.24/12.83 \\
+3 & svc\_03 & v1/-- & 1/1 & 5/0 & 3.97/0.05 & 1/1 & 6/0 & 5.34/0.04 & 0/0 & 16/16 & 13.75/12.16 \\
+4 & svc\_04 & v1/-- & 1/1 & 5/0 & 4.54/0.05 & 1/1 & 8/0 & 7.42/0.03 & 0/0 & 16/16 & 14.99/12.59 \\
+5 & svc\_05 & v1/set\_env & 1/1 & 6/0 & 5.33/0.05 & 1/1 & 9/0 & 8.02/0.03 & 0/0 & 16/16 & 16.40/11.46 \\
+6 & svc\_06 & v1/-- & 1/1 & 5/0 & 3.96/0.04 & 1/1 & 8/0 & 7.28/0.03 & 0/0 & 16/16 & 13.70/12.17 \\
+7 & svc\_07 & v2/-- & 1/1 & 6/3 & 5.22/2.66 & 1/1 & 6/0 & 4.96/0.03 & 1/1 & 6/6 & 5.34/4.37 \\
+8 & svc\_08 & v2/-- & 1/1 & 7/4 & 8.49/5.96 & 1/1 & 6/3 & 5.09/3.84 & 0/1 & 2/0 & 1.42/0.02 \\
+9 & svc\_09 & v1/-- & 1/1 & 5/0 & 11.10/0.06 & 1/1 & 8/0 & 7.38/0.02 & 0/0 & 0/2 & 0.00/1.81 \\
+10 & svc\_10 & v1/-- & 1/1 & 6/0 & 15.67/0.05 & 1/1 & 9/0 & 10.97/0.02 & 0/0 & 0/0 & 0.00/0.02 \\
+11 & svc\_11 & v2/-- & 1/1 & 6/4 & 5.05/4.41 & 1/1 & 6/0 & 5.38/0.02 & 0/0 & 0/0 & 0.00/0.01 \\
+\bottomrule\end{tabular}}\end{table*}
+
+\begin{table*}[t]
+\centering
+\caption{Per-entry \textsc{BFCL V4} \texttt{multi\_turn\_base} paired audit (all 14 completed pairs = 28 runs; unmodified official \texttt{multi\_turn\_checker}).}
+\label{tab:perentry_bfcl}
+\setlength{\tabcolsep}{4pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llrrrrrrr}
+\toprule
+Model & Entry ID & Pass (St/Ap) & Calls (St/Ap) & Total Tok (St/Ap) & Cached Tok (St/Ap) & Wall s (St/Ap) & MacroInv & Rej \\
+\midrule
+\texttt{qwen4-max} & \texttt{multi\_turn\_base\_0} & 1/1 & 21/24 & 85,495/102,706 & 76,800/93,952 & 42.4/46.4 & 0 & 0 \\
+\texttt{qwen4-max} & \texttt{multi\_turn\_base\_1} & 1/1 & 13/12 & 32,384/39,700 & 27,392/35,840 & 24.7/24.1 & 0 & 0 \\
+\texttt{qwen4-max} & \texttt{multi\_turn\_base\_2} & 0/0 & 26/28 & 109,660/138,952 & 99,840/126,464 & 52.9/57.9 & 0 & 0 \\
+\texttt{qwen4-max} & \texttt{multi\_turn\_base\_3} & 1/1 & 9/9 & 22,136/30,485 & 20,224/27,136 & 16.9/18.2 & 0 & 0 \\
+\texttt{qwen4-max} & \texttt{multi\_turn\_base\_4} & 0/0 & 13/8 & 46,403/35,254 & 43,008/32,000 & 22.7/17.7 & 0 & 0 \\
+\texttt{qwen4-max} & \texttt{multi\_turn\_base\_5} & 1/1 & 35/16 & 145,309/75,031 & 137,728/71,168 & 62.6/31.7 & 0 & 0 \\
+\texttt{glm-5.4} & \texttt{multi\_turn\_base\_0} & 1/1 & 40/29 & 146,064/98,972 & 135,168/93,440 & 66.3/54.7 & 0 & 0 \\
+\texttt{glm-5.4} & \texttt{multi\_turn\_base\_1} & 1/1 & 20/15 & 47,923/35,926 & 41,216/30,976 & 40.5/33.6 & 0 & 0 \\
+\texttt{glm-5.4} & \texttt{multi\_turn\_base\_2} & 0/0 & 36/25 & 140,614/89,284 & 127,744/81,920 & 83.8/53.3 & 0 & 0 \\
+\texttt{glm-5.4} & \texttt{multi\_turn\_base\_3} & 1/1 & 10/15 & 22,401/41,130 & 20,224/36,864 & 19.3/29.1 & 0 & 0 \\
+\texttt{glm-5.4} & \texttt{multi\_turn\_base\_4} & 0/0 & 15/10 & 51,097/35,429 & 46,336/32,256 & 42.7/25.6 & 0 & 0 \\
+\texttt{glm-5.4} & \texttt{multi\_turn\_base\_5} & 1/1 & 20/21 & 68,132/76,932 & 63,232/71,424 & 42.3/35.7 & 0 & 0 \\
+\texttt{glm-5.4} & \texttt{multi\_turn\_base\_6} & 0/0 & 20/21 & 46,024/59,061 & 42,496/55,296 & 31.9/36.7 & 0 & 0 \\
+\texttt{glm-5.4} & \texttt{multi\_turn\_base\_7} & 1/1 & 12/10 & 37,031/35,610 & 34,560/32,512 & 23.6/18.9 & 0 & 0 \\
+\bottomrule\end{tabular}}\end{table*}
