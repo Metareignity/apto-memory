@@ -19,24 +19,28 @@ When an agent runs the same multi-step workflow across many services or records,
 
 ## Results (checked with `scripts/verify_paper_numbers.py`)
 
-### Synthetic held-out test (`LOCKED_BENCH`, 1,200 episodes, 5 seeds)
+### Synthetic scripted test (`LOCKED_BENCH`, 1,200 episodes, 5 seeds)
 
-| Mode | Solved | Calls | Sim tokens | Steps replayed | Phase B (calls/splits/retries) | Phase C (calls/splits/stale) | CPU ms |
+This test uses a rule-based Python oracle (`experiments/apto_memory_bench_env.py`), not an LLM (0.28 s total runtime), and a scripted `TextRAGMemory` error rule. The logged `sim_tokens` column also used asymmetric per-call pricing (`395.3` vs `209.0` tok/call, omitting `15 * len(ops)` on `apto-memory`); at equal per-call cost the saving equals the call saving (`84.91%`), not `92.02%`.
+
+| Mode | Solved | Calls | Logged `sim_tokens` | Steps replayed | Phase B (calls/splits/retries) | Phase C (calls/splits/scripted) | CPU ms |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | `Stateless-Proposer` | 100.0% | 1,047 | 413,860 | 0.0% | 247/0/0 | 265/0/0 | 22.90 |
 | `Proposer-Plus-TextRAG` | 100.0% | 1,052 | 338,432 | 0.0% | 247/0/0 | 270/0/5 | 46.74 |
 | `Apto-Memory-Deterministic` | 100.0% | 203 | 42,427 | 87.03% | 68/22/0 | 20/5/0 | 100.74 |
 | `Apto-Memory-Probabilistic` | 100.0% | 158 | 33,022 | 89.27% | 16/5/17 | 32/5/0 | 95.01 |
 
-Per-seed 95% paired bootstrap intervals (`Apto-Memory-Probabilistic - Stateless-Proposer`): calls `[-179.4, -175.8]`, simulated tokens `[-76,410.8, -75,878.8]`. Retrying isolated errors cut Phase B calls from 68 to 16 compared to splitting on every mismatch, at the price of a one-episode delay in Phase C (32 vs 20 calls, same 5 splits).
+Per-seed 95% paired bootstrap intervals (`Apto-Memory-Probabilistic - Stateless-Proposer`): calls `[-179.4, -175.8]`. Retrying isolated errors cut Phase B calls from 68 to 16 compared to splitting on every mismatch, at the price of a one-episode delay in Phase C (32 vs 20 calls, same 5 splits).
 
 ### Real filesystem task (`WorkspaceCLIAdapter`, 12 episodes, `pace_sleep_ms` excluded)
 
-| Model | Solved (plain -> apto) | Calls (plain -> apto) | Tokens (plain -> apto) | Wall s (plain -> apto) | Steps replayed | Splits/retries | v1 comeback calls |
+| Model | Solved (plain -> apto) | Calls (plain -> apto) | Tokens (plain -> apto) | Wall s (plain -> apto) | Steps replayed | Splits/retries | Calls on v1 return |
 |---|---|---:|---:|---:|---:|---:|---:|
 | `gemini-3.5-flash-lite` | 100% -> 100% | 68 -> 16 (-76.47%) | 31,428 -> 8,855 (-71.82%) | 80.7 -> 20.8 (3.88x) | 79.41% | 2/2 | 0 |
 | `qwen4-35b-a3b` | 100% -> 100% | 89 -> 11 (-87.64%) | 41,353 -> 5,527 (-86.63%) | 81.7 -> 11.0 (7.41x) | 89.58% | 1/2 | 0 |
-| `deepseek-v4.1-flash-1214` | 8.33% -> 16.67% | 120 -> 120 (0.00%) | 66,474 -> 66,989 (+0.77%) | 105.4 -> 91.5 (1.15x) | 10.53% | 2/0 | 2 |
+| `deepseek-v4.1-flash-1214` | 8.33% -> 16.67% | 120 -> 120 (0.00%) | 66,474 -> 66,989 (+0.77%) | 105.4 -> 91.5 (API var.) | 10.53% | 2/0 | 2 |
+
+DeepSeek's 13.85 s wall-time difference comes from API variance on identical-work episodes (14.27 s saved across episodes 0-7 and 11). Real per-call tokens were slightly higher with `apto-memory` (`553.4` vs `462.2` Gemini, `502.5` vs `464.6` Qwen, `558.2` vs `554.0` DeepSeek).
 
 ### Cross-model run (`qwen4-35b-a3b` -> `NONE` -> `deepseek-v4.1-flash-1214`)
 

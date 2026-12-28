@@ -162,7 +162,7 @@ def make_fig1_architecture() -> None:
     # Row 2 inside firewall
     box(3.10, 0.30, 3.60, 1.18,
         "JSONL SkillStore (SHA-256 Checked)",
-        "Plain JSON, no pickle · blake2b IDs · per-line hash\nMoves across models (Qwen4 → NONE → DeepSeek)\nRejects edited files before loading",
+        "Plain JSON, no pickle · blake2b IDs · per-line hash\nMoves across models (Qwen4 → NONE → DeepSeek)\nRejects modified skill payloads on load",
         "#EAF2F8", OI["blue"], "#004E7C", ty=0.14, by=-0.18)
 
     box(7.16, 0.30, 4.18, 1.18,
@@ -281,12 +281,15 @@ def make_fig3_three_vendor(gem: list[dict[str, Any]], qwn: list[dict[str, Any]],
         ymax = max(max(st_v), max(ap_v))
         for i in range(len(vendors)):
             red = 100.0 * (1.0 - ap_v[i] / max(1e-9, st_v[i]))
-            txt = f"−{red:.1f}%" if red >= 0.05 else (f"+{-red:.1f}%" if red <= -0.05 else "0.0%")
-            if key == "wall_ms" and st_v[i] / max(1e-9, ap_v[i]) >= 1.5:
-                txt = f"{st_v[i] / ap_v[i]:.2f}×"
-            ax.text(x[i] + w / 2, ap_v[i] + ymax * 0.035, txt, ha="center", va="bottom", fontsize=7.4, fontweight="bold",
-                    color="#00694C" if ap_v[i] < st_v[i] else "#963E00",
-                    bbox=dict(boxstyle="round,pad=0.14", fc="white", ec="none", alpha=0.90), zorder=5)
+            if i == 2 and key == "wall_ms":
+                txt, tcol = "API var.", OI["gray"]
+            else:
+                txt = f"−{red:.1f}%" if red >= 0.05 else (f"+{-red:.1f}%" if red <= -0.05 else "0.0%")
+                if key == "wall_ms" and st_v[i] / max(1e-9, ap_v[i]) >= 1.5:
+                    txt = f"{st_v[i] / ap_v[i]:.2f}×"
+                tcol = "#00694C" if ap_v[i] < st_v[i] else "#963E00"
+            ax.text(x[i] + w / 2, ap_v[i] + ymax * 0.035, txt, ha="center", va="bottom", fontsize=7.2, fontweight="bold",
+                    color=tcol, bbox=dict(boxstyle="round,pad=0.14", fc="white", ec="none", alpha=0.90), zorder=5)
         ax.set_xticks(x)
         ax.set_xticklabels([n for n, _ in vendors], fontsize=8.0, fontweight="bold")
         ax.set_ylabel(ylabel)
@@ -459,7 +462,7 @@ Flake absorption (\texttt{NONE}, \texttt{svc\_05}) & 0 & """ + f"{q_flk['wall_ms
     st_t = sum(r["sim_tokens"] for r in m1 if r["mode"] == "Stateless-Proposer")
     out.append(r"""\begin{table*}[t]
 \centering
-\caption{Blind \textsc{LOCKED\_BENCH} summary (1{,}200 episodes: seeds 100--104 $\times$ 60 episodes $\times$ 4 modes; zero shared operators, relations, or prefixes with \textsc{DEV\_BENCH}).}
+\caption{Scripted \textsc{LOCKED\_BENCH} summary (1{,}200 episodes: seeds 100--104 $\times$ 60 episodes $\times$ 4 modes; rule-based oracle, not an LLM). \texttt{SimTok} uses asymmetric simulator pricing (395.3 vs.\ 209.0 tok/call); equal-price token saving equals call saving (84.91\%).}
 \label{tab:locked_bench}
 \setlength{\tabcolsep}{4.5pt}
 \resizebox{\textwidth}{!}{%
@@ -499,7 +502,7 @@ Contrast & $\Delta$Calls/seed [Boot 95\% CI] & $t$ 95\% CI & $p_{\mathrm{perm}}$
     # Table 4: 3-Vendor live summary
     out.append(r"""\begin{table*}[t]
 \centering
-\caption{Three-vendor live replication on real-filesystem \texttt{WorkspaceCLIAdapter} (12 episodes, \texttt{pace\_sleep\_ms} excluded from wall time, 0 schema rejections across all runs).}
+\caption{Three-vendor live replication on real-filesystem \texttt{WorkspaceCLIAdapter} (12 episodes, \texttt{pace\_sleep\_ms} excluded from wall time, 0 schema rejections). DeepSeek's 105.4$\to$91.5\,s gap reflects API variance on identical work (see text).}
 \label{tab:three_vendor}
 \setlength{\tabcolsep}{4.5pt}
 \resizebox{\textwidth}{!}{%
@@ -513,7 +516,8 @@ Vendor / Model & Solve\% (St$\to$Ap) & Calls (St$\to$Ap, Red\%) & Tokens (St$\to
         sc, ac = sum(r["api_calls"] for r in st), sum(r["api_calls"] for r in ap)
         sk, ak = sum(r["total_tokens"] for r in st), sum(r["total_tokens"] for r in ap)
         sw, aw = sum(r["wall_ms"] for r in st) / 1000.0, sum(r["wall_ms"] for r in ap) / 1000.0
-        out.append(f"{lbl} & {100*sum(r['solved'] for r in st)/len(st):.2f}$\\to${100*sum(r['solved'] for r in ap)/len(ap):.2f} & {sc}$\\to${ac} ({100*(1-ac/sc):.2f}\\%) & {sk:,}$\\to${ak:,} ({100*(1-ak/sk):.2f}\\%) & {sw:.1f}$\\to${aw:.1f} ({sw/aw:.2f}$\\times$) & {100*sum(r['skill_steps'] for r in ap)/max(1,sum(r['steps'] for r in ap)):.2f}\\% & {sum(r['melts'] for r in ap)}/{sum(r['noise_absorbed'] for r in ap)} & {sum(r['api_calls'] for r in ap if r['ep_idx'] in (9,10) and r['schema_version']=='v1')} \\\\")
+        w_note = "API var." if lbl.startswith("DeepSeek") else f"{sw/aw:.2f}$\\times$"
+        out.append(f"{lbl} & {100*sum(r['solved'] for r in st)/len(st):.2f}$\\to${100*sum(r['solved'] for r in ap)/len(ap):.2f} & {sc}$\\to${ac} ({100*(1-ac/sc):.2f}\\%) & {sk:,}$\\to${ak:,} ({100*(1-ak/sk):.2f}\\%) & {sw:.1f}$\\to${aw:.1f} ({w_note}) & {100*sum(r['skill_steps'] for r in ap)/max(1,sum(r['steps'] for r in ap)):.2f}\\% & {sum(r['melts'] for r in ap)}/{sum(r['noise_absorbed'] for r in ap)} & {sum(r['api_calls'] for r in ap if r['ep_idx'] in (9,10) and r['schema_version']=='v1')} \\\\")
     out.append(r"\bottomrule\end{tabular}}\end{table*}" + "\n")
 
     # Table 5: 3-Vendor paired CIs (per episode, N=12 exact sign-flip!)

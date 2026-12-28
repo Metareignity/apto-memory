@@ -23,7 +23,7 @@ Flake absorption (\texttt{NONE}, \texttt{svc\_05}) & 0 & 29.7\,ms & 232.3$\times
 
 \begin{table*}[t]
 \centering
-\caption{Blind \textsc{LOCKED\_BENCH} summary (1{,}200 episodes: seeds 100--104 $\times$ 60 episodes $\times$ 4 modes; zero shared operators, relations, or prefixes with \textsc{DEV\_BENCH}).}
+\caption{Scripted \textsc{LOCKED\_BENCH} summary (1{,}200 episodes: seeds 100--104 $\times$ 60 episodes $\times$ 4 modes; rule-based oracle, not an LLM). \texttt{SimTok} uses asymmetric simulator pricing (395.3 vs.\ 209.0 tok/call); equal-price token saving equals call saving (84.91\%).}
 \label{tab:locked_bench}
 \setlength{\tabcolsep}{4.5pt}
 \resizebox{\textwidth}{!}{%
@@ -54,7 +54,7 @@ vs.\ \mbox{\texttt{Apto-Memory-Det}} & -9.0 [-11.0, -7.0] & [-12.2, -5.8] & 0.06
 
 \begin{table*}[t]
 \centering
-\caption{Three-vendor live replication on real-filesystem \texttt{WorkspaceCLIAdapter} (12 episodes, \texttt{pace\_sleep\_ms} excluded from wall time, 0 schema rejections across all runs).}
+\caption{Three-vendor live replication on real-filesystem \texttt{WorkspaceCLIAdapter} (12 episodes, \texttt{pace\_sleep\_ms} excluded from wall time, 0 schema rejections). DeepSeek's 105.4$\to$91.5\,s gap reflects API variance on identical work (see text).}
 \label{tab:three_vendor}
 \setlength{\tabcolsep}{4.5pt}
 \resizebox{\textwidth}{!}{%
@@ -64,7 +64,7 @@ Vendor / Model & Solve\% (St$\to$Ap) & Calls (St$\to$Ap, Red\%) & Tokens (St$\to
 \midrule
 Google \texttt{gemini-3.5-flash-lite} & 100.00$\to$100.00 & 68$\to$16 (76.47\%) & 31,428$\to$8,855 (71.82\%) & 80.7$\to$20.8 (3.88$\times$) & 79.41\% & 2/2 & 0 \\
 Alibaba \texttt{qwen4-35b-a3b} & 100.00$\to$100.00 & 89$\to$11 (87.64\%) & 41,353$\to$5,527 (86.63\%) & 81.7$\to$11.0 (7.41$\times$) & 89.58\% & 1/2 & 0 \\
-DeepSeek \texttt{deepseek-v4.1-flash-1214} & 8.33$\to$16.67 & 120$\to$120 (0.00\%) & 66,474$\to$66,989 (-0.77\%) & 105.4$\to$91.5 (1.15$\times$) & 10.53\% & 2/0 & 2 \\
+DeepSeek \texttt{deepseek-v4.1-flash-1214} & 8.33$\to$16.67 & 120$\to$120 (0.00\%) & 66,474$\to$66,989 (-0.77\%) & 105.4$\to$91.5 (API var.) & 10.53\% & 2/0 & 2 \\
 \bottomrule\end{tabular}}\end{table*}
 
 \begin{table*}[t]

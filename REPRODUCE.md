@@ -8,6 +8,15 @@ Every metric, reduction percentage, and 10,000-resample paired bootstrap 95% con
 python scripts/verify_paper_numbers.py
 ```
 
+All 7 JSONL files under `benchmarks/telemetry/` are LF-normalized via `.gitattributes` so checksums match identically across Windows, Linux, and macOS (original Windows CRLF SHA-256 digests are preserved in `benchmarks/WINDOWS_CRLF_ORIG_SHA256.txt`). The full benchmark harnesses and exact prompts (`OP_DOCS`, `_SYS_ACTION`, `_SYS_PATCH`, `STREAM_12`, `CROSS_SCHEDULE`, `BenchOracleProposer`, `TextRAGMemory`) live in `experiments/`.
+
+Dry-run examples (offline, zero API keys):
+
+```bash
+python experiments/run_apto_memory_m2_live.py --mode dry-run --output dry_ws.jsonl --skills-out dry_ws_skills.jsonl
+python experiments/run_apto_memory_m2_multimodel.py --task cross-model --mode dry-run --output dry_cross.jsonl --skills-a-out dry_a.jsonl --skills-out dry_b.jsonl
+```
+
 This script:
 1. Verifies SHA-256 checksums in `benchmarks/checksums.sha256` against all 7 sealed `.jsonl` artifacts inside `benchmarks/telemetry/`:
    - `apto_memory_m1_locked.jsonl`

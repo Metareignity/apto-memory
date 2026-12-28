@@ -6,8 +6,11 @@ The first time an agent completes a task, `apto-memory` replaces specific IDs (l
 
 ## Install and example
 
+Install the pre-built wheel from the [v1.1.0 GitHub Release](https://github.com/Metareignity/apto-memory/releases/tag/v1.1.0) or install from source (not yet published on PyPI):
+
 ```bash
-pip install apto-memory
+pip install .
+# or: pip install https://github.com/Metareignity/apto-memory/releases/download/v1.1.0/apto_memory-1.1.0-py3-none-any.whl
 ```
 
 ```python
@@ -66,20 +69,22 @@ Each episode modifies real files (`service.json`, `.env`, `.service.lock`, `sche
 | Alibaba `qwen4-35b-a3b` | 100% -> 100% | 89 -> 11 (-87.64%) | 41,353 -> 5,527 (-86.63%) | 81.7 -> 11.0 (7.41x) | 89.58% | 1 | 2 | 0 |
 | DeepSeek `deepseek-v4.1-flash-1214` | 8.33% -> 16.67% | 120 -> 120 (0.00%) | 66,474 -> 66,989 (+0.77%) | 105.4 -> 91.5 (1.15x) | 10.53% | 2 | 0 | 2 |
 
-With thinking turned off, DeepSeek got stuck looping on `v1` and hit the 120-call limit in both runs. After it solved `v2` on `svc_07`, the saved workflow solved `svc_08` without calling the model.
+With thinking turned off, DeepSeek got stuck looping on `v1` and hit the 120-call limit in both runs. Its 13.85 s wall-time difference (`105.4 -> 91.5 s`) is API timing noise: episodes 0-7 and 11, where both sides did identical work, account for 14.27 s of that gap. After it solved `v2` on `svc_07`, the saved workflow solved `svc_08` without calling the model.
 
-### Synthetic test (`LOCKED_BENCH`, 1,200 episodes)
+Per-call token cost was slightly higher with `apto-memory` on real APIs because repair calls include extra diff context: `553.4` vs `462.2` tokens/call on Gemini, `502.5` vs `464.6` on Qwen, and `558.2` vs `554.0` on DeepSeek.
 
-Five held-out seeds (`100..104`), 60 episodes each, four phases (clean, random errors, rule changes, combined plus traps), using different names than the dev split.
+### Synthetic scripted test (`LOCKED_BENCH`, 1,200 episodes)
 
-| Mode | Solved | Calls | Sim tokens | Steps replayed | Phase B calls (splits / retries) | Phase C outdated-note errors | CPU ms |
+Five held-out seeds (`100..104`), 60 episodes each, four phases (clean, random errors, rule changes, combined plus traps), using different names than the dev split. This benchmark uses a rule-based Python oracle (`experiments/apto_memory_bench_env.py`), not an LLM (all 1,200 rows ran in 0.28 s), and its `TextRAGMemory` injects one wrong call on the first two drifted episodes per seed. The logged `sim_tokens` column also used asymmetric per-call pricing (`395.3` vs `209.0` tok/call, omitting `15 * len(ops)` on `apto-memory`), so at equal per-call cost the saving equals the call saving (`84.91%`), not `92.02%`.
+
+| Mode | Solved | Calls | Logged `sim_tokens` | Steps replayed | Phase B calls (splits / retries) | Phase C scripted errors | CPU ms |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | `Stateless-Proposer` | 100.0% | 1,047 | 413,860 | 0.0% | 247 (0 / 0) | 0 | 22.90 |
 | `Proposer-Plus-TextRAG` | 100.0% | 1,052 | 338,432 | 0.0% | 247 (0 / 0) | 5 | 46.74 |
 | `Apto-Memory-Deterministic` | 100.0% | 203 | 42,427 | 87.03% | 68 (22 / 0) | 0 | 100.74 |
 | `Apto-Memory-Probabilistic` | 100.0% | 158 | 33,022 | 89.27% | 16 (5 / 17) | 0 | 95.01 |
 
-Per-seed 95% paired bootstrap intervals (`Apto-Memory-Probabilistic - Stateless-Proposer`): calls `[-179.4, -175.8]`, simulated tokens `[-76,410.8, -75,878.8]`.
+Per-seed 95% paired bootstrap intervals (`Apto-Memory-Probabilistic - Stateless-Proposer`): calls `[-179.4, -175.8]`.
 
 ### Switching models mid-run
 
@@ -104,7 +109,7 @@ Use it when an agent repeats multi-step stateful tasks (about 3+ steps), or when
 python scripts/verify_paper_numbers.py
 ```
 
-The PDF is at [paper/apto_memory_v1_1.pdf](paper/apto_memory_v1_1.pdf) (source in [paper/main.tex](paper/main.tex), arXiv archive in [paper/apto_memory_arxiv.tar.gz](paper/apto_memory_arxiv.tar.gz)). See [REPRODUCE.md](REPRODUCE.md) for offline and live runs.
+The exact benchmark harnesses and prompts (`OP_DOCS`, `_SYS_ACTION`, `_SYS_PATCH`, `STREAM_12`, `CROSS_SCHEDULE`, `BenchOracleProposer`) are in [experiments/](experiments/). Telemetry JSONLs are LF-normalized via `.gitattributes` for cross-platform checksum verification (original Windows CRLF digests are recorded in `benchmarks/WINDOWS_CRLF_ORIG_SHA256.txt`). The unreviewed preprint PDF is at [paper/apto_memory_v1_1.pdf](paper/apto_memory_v1_1.pdf) (source in [paper/main.tex](paper/main.tex), arXiv-ready source bundle in [paper/apto_memory_arxiv.tar.gz](paper/apto_memory_arxiv.tar.gz); not yet submitted to arXiv or Zenodo). See [REPRODUCE.md](REPRODUCE.md) for offline and live runs.
 
 ## Packaging note
 

@@ -1,0 +1,16 @@
+* text=auto
+*.py text eol=lf
+*.md text eol=lf
+*.tex text eol=lf
+*.bib text eol=lf
+*.bbl text eol=lf
+*.toml text eol=lf
+*.json text eol=lf
+*.cff text eol=lf
+*.jsonl text eol=lf
+*.sha256 text eol=lf
+*.txt text eol=lf
+Makefile text eol=lf
+*.pdf binary
+*.whl binary
+*.tar.gz binary
