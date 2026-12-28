@@ -2,7 +2,7 @@
 
 \begin{table}[t]
 \centering
-\caption{Fast-path vs.\ cold-start execution cost (real disk \texttt{WorkspaceCLIAdapter} cross-vendor trace and \textsc{LOCKED\_BENCH} kernel overhead).}
+\caption{Single-episode replay timing (real disk \texttt{WorkspaceCLIAdapter} cross-model trace and \textsc{LOCKED\_BENCH} runtime overhead).}
 \label{tab:cost_breakdown}
 \setlength{\tabcolsep}{4pt}
 \resizebox{\columnwidth}{!}{%
@@ -84,7 +84,7 @@ Model & $\Delta$Calls/ep [Boot 95\% CI] & $t$ 95\% CI & $p_{\mathrm{perm}}$ & $\
 
 \begin{table*}[t]
 \centering
-\caption{Live cross-vendor distillation trace (\texttt{qwen4-35b-a3b} $\to$ \texttt{NONE} $\to$ \texttt{deepseek-v4.1-flash-1214}; 10/10 solved, 17 calls, 8{,}615 tokens, 0 Phase-2 calls, 0 \texttt{v1} retention calls).}
+\caption{Live cross-model run (\texttt{qwen4-35b-a3b} $\to$ \texttt{NONE} $\to$ \texttt{deepseek-v4.1-flash-1214}; 10/10 solved, 17 calls, 8{,}615 tokens, 0 Phase-2 calls, 0 \texttt{v1} comeback calls).}
 \label{tab:cross_vendor}
 \setlength{\tabcolsep}{4.5pt}
 \resizebox{\textwidth}{!}{%
@@ -106,7 +106,7 @@ Ep & Phase & Service & Ver/Flake & Active Model & Sol & Calls & Tok & Wall (ms) 
 
 \begin{table*}[t]
 \centering
-\caption{Negative-result scope boundary on \textsc{BFCL V4} \texttt{multi\_turn\_base} (unmodified official \texttt{multi\_turn\_checker}; exact sign-flip $p_{\mathrm{perm}}$ over $2^n$ flips).}
+\caption{Where it did not help: \textsc{BFCL V4} \texttt{multi\_turn\_base} (unmodified official \texttt{multi\_turn\_checker}; exact sign-flip $p_{\mathrm{perm}}$ over $2^n$ flips).}
 \label{tab:bfcl_boundary}
 \setlength{\tabcolsep}{4pt}
 \resizebox{\textwidth}{!}{%

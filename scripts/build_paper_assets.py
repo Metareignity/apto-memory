@@ -124,49 +124,50 @@ def make_fig1_architecture() -> None:
             ax.text(lx, ly, label, ha="center", va="center", fontsize=6.85, fontweight="bold", color=col,
                     bbox=dict(boxstyle="round,pad=0.13", fc=lbg, ec="none", alpha=0.96), zorder=5)
 
-    ax.text(6.05, 5.33, "apto-memory v1.1 Procedural Skill Compilation Lifecycle",
+    ax.text(6.05, 5.33, "apto-memory v1.1: Record, Replay, Retry, and Split",
             ha="center", va="center", fontsize=11.1, fontweight="bold", color=OI["black"])
 
     l_pts = [(2.60, 4.38), (11.88, 4.38), (11.88, 0.14), (2.60, 0.14)]
-    ax.add_patch(Polygon(l_pts, closed=True, facecolor="#F4F8FB", edgecolor=OI["blue"], linewidth=1.5, linestyle="--", joinstyle="round", zorder=1))
-    ax.text(7.24, 4.24, "Kautz Type 2 Symbolic Verification Firewall  (1,020 LOC pure stdlib, Zero LLM Wakeups on Fast Path)",
+    ax.add_patch(Polygon(l_pts, closed=True, facecolor="#F4F8FB", edgecolor=OI["blue"],
+                         linewidth=1.5, linestyle="--", joinstyle="round", zorder=1))
+    ax.text(7.24, 4.24, "Local Python Runtime (1,020 lines stdlib, no model calls during replay)",
             ha="center", va="top", fontsize=7.55, fontweight="bold", color=OI["blue"], zorder=2)
 
     # Row 1 pipeline
     box(0.20, 2.38, 2.08, 1.62,
-        "Neural Proposer\n(Slow Path)",
-        "Any LLM / VLM / Policy\nCold-start action proposal\n& 1x ContradictionPacket\npatch synthesis",
+        "Model\n(Fallback Only)",
+        "Any LLM or policy\nSolves new tasks once\n& patches repeated\nmismatches (1 call)",
         "#FFF4E5", OI["orange"], "#8A5200")
 
     box(2.86, 2.38, 1.98, 1.62,
-        "Schema & Op Gate\n(Type-2 Check)",
-        "allowed_ops allowlist\nStrict JSON ActionCall\n& PatchProposal parser\nRejects invalid schemas",
+        "Input Check\n(Allowlist)",
+        "Checks allowed_ops\nParses JSON action\nand patch fields\nDrops bad outputs",
         "#EBF5FB", OI["blue"], "#004E7C")
 
     box(5.16, 2.38, 2.06, 1.62,
-        "SkillCompiler\n(Lift + Melt)",
-        "Trace lifting ($v0, $v1...)\nAnti-unification (LGG)\nDisjoint branching melt\nZero catastrophic forgetting",
+        "SkillCompiler\n(Save + Split)",
+        "Turns IDs into $v0, $v1\nMerges matching runs\nAdds branch on drift\nKeeps old version",
         "#F5EEF8", OI["purple"], "#6C3483")
 
     box(7.54, 2.38, 2.06, 1.62,
-        "AptoRuntime VM\n(Fast Path)",
-        "Canonical unification\nDynamic $v_k output bind\nBetaUtilityGate (p ≥ 0.65)\n0 LLM calls on replay",
+        "AptoRuntime\n(Replay)",
+        "Matches preconditions\nReads new output IDs\nSkips if rate < 0.65\n0 model calls",
         "#E8F8F5", OI["green"], "#00694C")
 
     box(9.92, 2.38, 1.74, 1.62,
-        "Tool Backend\n(CLI / MCP)",
-        "Real filesystem ops\nor MCP JSON-RPC 2.0\nReturns verified\nEffectDiff (Δ+, Δ−)",
+        "Tools\n(CLI / MCP)",
+        "Runs disk actions or\nMCP JSON-RPC 2.0\nReturns state diff\n(added, removed)",
         "#E8F6F3", OI["green"], "#005940")
 
     # Row 2 inside firewall
     box(3.10, 0.30, 3.60, 1.18,
-        "SHA-256 JSONL SkillStore (Portable)",
-        "Zero pickle · canonical blake2b IDs · per-record SHA-256\nLoads cleanly across vendors (Qwen4 → NONE → DeepSeek)\nRejects tampered records before entering memory",
+        "JSONL SkillStore (SHA-256 Checked)",
+        "Plain JSON, no pickle · blake2b IDs · per-line hash\nMoves across models (Qwen4 → NONE → DeepSeek)\nRejects edited files before loading",
         "#EAF2F8", OI["blue"], "#004E7C", ty=0.14, by=-0.18)
 
     box(7.16, 0.30, 4.18, 1.18,
-        "OutcomeDist Drift Monitor (γ = 0.98)",
-        "Sparse decayed histogram over lifted EffectDiff digests\nCLEAN (p₁ ≥ 0.95) · NOISE (absorb + 1× retry, 0 LLM calls)\nLATENT_SPLIT (p₂ ≥ 0.20 or H ≥ 0.75, W ≥ 3) → escalate 1×",
+        "OutcomeDist Check (decay = 0.98)",
+        "Weighted counts of observed state changes\nCLEAN (p₁ ≥ 0.95) · NOISE (retry once, 0 model calls)\nLATENT_SPLIT (p₂ ≥ 0.20 or H ≥ 0.75, W ≥ 3) → ask model",
         "#FDEDEC", OI["vermilion"], "#963E00", ty=0.14, by=-0.18)
 
     # Row 1 arrows
@@ -257,7 +258,7 @@ def make_fig2_locked_bench(m1: list[dict[str, Any]]) -> None:
     ax2.set_xticks(px)
     ax2.set_xticklabels(phases, fontweight="bold")
     ax2.set_ylabel("Total Proposer Calls (5 Seeds)")
-    ax2.set_title("(B) Noise Absorption vs. Drift-Detection Lag")
+    ax2.set_title("(B) Retrying Errors vs. Detecting Changes")
     ax2.set_ylim(0, 86)
     ax2.legend(loc="upper left", frameon=True, framealpha=0.96, edgecolor="#dddddd")
     ax2.grid(axis="y", color="#eeeeee", linewidth=0.7)
@@ -414,7 +415,7 @@ def make_fig5_and_6(gem: list[dict[str, Any]], qwn: list[dict[str, Any]], dsk: l
     ax.set_yticklabels([e[0] for e in entries], fontsize=7.8)
     ax.set_xlim(-10.6, 7.6)
     ax.set_xlabel("Paired Δ API Calls / Episode or Entry (Apto − Stateless, 95% Boot CI)")
-    ax.set_title("Effect-Size Forest Plot: Positive Regime vs. BFCL V4 Saturation")
+    ax.set_title("Effect-Size Forest Plot: Disk Task vs. BFCL V4")
     ax.grid(axis="x", color="#eeeeee", linewidth=0.7)
     fig.tight_layout(pad=0.5)
     fig.savefig(FIG_DIR / "fig6_bfcl_boundary.pdf", bbox_inches="tight")
@@ -433,7 +434,7 @@ def write_tables(m1: list[dict[str, Any]], gem: list[dict[str, Any]], qwn: list[
     m1_st_cpu = sum(r["cpu_ms"] for r in m1 if r["mode"] == "Stateless-Proposer") / 300.0
     out.append(r"""\begin{table}[t]
 \centering
-\caption{Fast-path vs.\ cold-start execution cost (real disk \texttt{WorkspaceCLIAdapter} cross-vendor trace and \textsc{LOCKED\_BENCH} kernel overhead).}
+\caption{Single-episode replay timing (real disk \texttt{WorkspaceCLIAdapter} cross-model trace and \textsc{LOCKED\_BENCH} runtime overhead).}
 \label{tab:cost_breakdown}
 \setlength{\tabcolsep}{4pt}
 \resizebox{\columnwidth}{!}{%
@@ -538,7 +539,7 @@ Model & $\Delta$Calls/ep [Boot 95\% CI] & $t$ 95\% CI & $p_{\mathrm{perm}}$ & $\
     # Table 6: Cross-vendor trace
     out.append(r"""\begin{table*}[t]
 \centering
-\caption{Live cross-vendor distillation trace (\texttt{qwen4-35b-a3b} $\to$ \texttt{NONE} $\to$ \texttt{deepseek-v4.1-flash-1214}; 10/10 solved, 17 calls, 8{,}615 tokens, 0 Phase-2 calls, 0 \texttt{v1} retention calls).}
+\caption{Live cross-model run (\texttt{qwen4-35b-a3b} $\to$ \texttt{NONE} $\to$ \texttt{deepseek-v4.1-flash-1214}; 10/10 solved, 17 calls, 8{,}615 tokens, 0 Phase-2 calls, 0 \texttt{v1} comeback calls).}
 \label{tab:cross_vendor}
 \setlength{\tabcolsep}{4.5pt}
 \resizebox{\textwidth}{!}{%
@@ -554,7 +555,7 @@ Ep & Phase & Service & Ver/Flake & Active Model & Sol & Calls & Tok & Wall (ms) 
     # Table 7: BFCL V4 negative results
     out.append(r"""\begin{table*}[t]
 \centering
-\caption{Negative-result scope boundary on \textsc{BFCL V4} \texttt{multi\_turn\_base} (unmodified official \texttt{multi\_turn\_checker}; exact sign-flip $p_{\mathrm{perm}}$ over $2^n$ flips).}
+\caption{Where it did not help: \textsc{BFCL V4} \texttt{multi\_turn\_base} (unmodified official \texttt{multi\_turn\_checker}; exact sign-flip $p_{\mathrm{perm}}$ over $2^n$ flips).}
 \label{tab:bfcl_boundary}
 \setlength{\tabcolsep}{4pt}
 \resizebox{\textwidth}{!}{%

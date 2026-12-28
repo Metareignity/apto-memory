@@ -1,6 +1,6 @@
 cff-version: 1.2.0
-message: "If you use apto-memory, its telemetry artifacts, or this paper, please cite it using the metadata below."
-title: "apto-memory: Verifiable Zero-Token Procedural Skill Compilation with Bayesian Drift Diagnosis"
+message: "Citation metadata for apto-memory."
+title: "apto-memory: Saving and Replaying Repeated LLM Tool Workflows"
 type: software
 version: 1.1.0
 date-released: 2026-12-28
@@ -12,17 +12,12 @@ authors:
     affiliation: "Metareignity"
     website: "https://metareignity.com"
 keywords:
-  - neuro-symbolic AI
-  - procedural memory
   - LLM agents
   - tool use
+  - workflow replay
+  - agent memory
   - Model Context Protocol
-  - Bayesian drift detection
-  - skill compilation
 abstract: >-
-  A pure-Python-stdlib (1,020 non-blank LOC, zero runtime dependencies)
-  neuro-symbolic procedural memory kernel implementing a Kautz Type 2
-  verification firewall that compiles recurring tool trajectories into
-  verifiable, SHA-256-protected MacroSkills with Bayesian NOISE vs.
-  LATENT_SPLIT drift diagnosis, surgical branching melts, and BetaUtilityGate
-  invocation control.
+  Save repeated LLM tool workflows as checked JSONL skill files (1,020 lines of
+  Python standard library, zero dependencies) that replay on new inputs without
+  calling the model, retry isolated errors, and branch when tool behavior changes.

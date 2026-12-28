@@ -1,18 +1,16 @@
 {
-  "title": "apto-memory: Verifiable Zero-Token Procedural Skill Compilation with Bayesian Drift Diagnosis",
+  "title": "apto-memory: Saving and Replaying Repeated LLM Tool Workflows",
   "upload_type": "publication",
   "publication_type": "preprint",
-  "description": "Pure-Python-stdlib (1,020 non-blank LOC, zero runtime dependencies) neuro-symbolic procedural memory kernel and empirical evaluation across blind LOCKED_BENCH (1,200 episodes), three-vendor live filesystem benchmarks (Gemini, Qwen, DeepSeek), cross-vendor skill transfer, and honest negative-result boundaries on BFCL V4.",
+  "description": "apto-memory saves repeated LLM tool workflows as checked Python skill files (1,020 LOC stdlib, zero dependencies) that replay without calling the model, retry isolated errors, and branch when tool behavior changes. Includes JSONL logs and scripts to reproduce all numbers across LOCKED_BENCH, three live model providers, cross-model replay, and BFCL V4.",
   "version": "1.1.0",
   "license": "mit",
   "keywords": [
-    "neuro-symbolic AI",
     "LLM agents",
-    "procedural memory",
     "tool use",
-    "skill compilation",
-    "Model Context Protocol",
-    "reproducibility"
+    "workflow replay",
+    "agent memory",
+    "Model Context Protocol"
   ],
   "creators": [
     {
@@ -20,5 +18,5 @@
       "affiliation": "Metareignity"
     }
   ],
-  "notes": "Link GitHub release tag v1.1.0 on https://github.com/Metareignity/apto-memory before minting a Zenodo DOI. Sealed JSONL telemetry checksums are in benchmarks/checksums.sha256."
+  "notes": "Linked to https://github.com/Metareignity/apto-memory tag v1.1.0. Telemetry checksums are in benchmarks/checksums.sha256."
 }
