@@ -124,7 +124,7 @@ def make_fig1_architecture() -> None:
             ax.text(lx, ly, label, ha="center", va="center", fontsize=6.85, fontweight="bold", color=col,
                     bbox=dict(boxstyle="round,pad=0.13", fc=lbg, ec="none", alpha=0.96), zorder=5)
 
-    ax.text(6.05, 5.33, "apto-memory v1.1: Record, Replay, Retry, and Split",
+    ax.text(6.05, 5.33, "Overview of apto-memory v1.1",
             ha="center", va="center", fontsize=11.1, fontweight="bold", color=OI["black"])
 
     l_pts = [(2.60, 4.38), (11.88, 4.38), (11.88, 0.14), (2.60, 0.14)]
@@ -215,8 +215,8 @@ def make_fig2_locked_bench(m1: list[dict[str, Any]]) -> None:
     series = [
         ("Proposer-Plus-TextRAG", "Proposer-Plus-TextRAG", OI["orange"], "--", 2.0),
         ("Stateless-Proposer", "Stateless-Proposer", OI["gray"], "-", 1.9),
-        ("Apto-Memory-Deterministic", "Apto-Memory-Det (melt all)", OI["blue"], "-.", 2.0),
-        ("Apto-Memory-Probabilistic", "Apto-Memory-Prob (ours)", OI["green"], "-", 2.4),
+        ("Apto-Memory-Deterministic", "Always split", OI["blue"], "-.", 2.0),
+        ("Apto-Memory-Probabilistic", "Retry once first", OI["green"], "-", 2.4),
     ]
     for fx in (14.5, 29.5, 44.5):
         ax1.axvline(fx, color="#bbbbbb", linestyle="--", linewidth=0.95, zorder=0)
@@ -243,8 +243,8 @@ def make_fig2_locked_bench(m1: list[dict[str, Any]]) -> None:
     px, w = np.arange(4), 0.36
     det_v = [sum(r["proposer_calls"] for r in m1 if r["mode"] == "Apto-Memory-Deterministic" and r["phase"] == p) for p in ("A", "B", "C", "D")]
     prb_v = [sum(r["proposer_calls"] for r in m1 if r["mode"] == "Apto-Memory-Probabilistic" and r["phase"] == p) for p in ("A", "B", "C", "D")]
-    b1 = ax2.bar(px - w / 2, det_v, w, color=OI["blue"], label="Apto-Memory-Det", zorder=3)
-    b2 = ax2.bar(px + w / 2, prb_v, w, color=OI["green"], label="Apto-Memory-Prob (ours)", zorder=3)
+    b1 = ax2.bar(px - w / 2, det_v, w, color=OI["blue"], label="Always split", zorder=3)
+    b2 = ax2.bar(px + w / 2, prb_v, w, color=OI["green"], label="Retry once first", zorder=3)
     for bars in (b1, b2):
         for rect in bars:
             h = rect.get_height()
@@ -252,7 +252,7 @@ def make_fig2_locked_bench(m1: list[dict[str, Any]]) -> None:
     ax2.annotate("−76.5% calls\n(22→5 melts)", xy=(1 + w / 2, 16), xytext=(1 + w / 2, 34), ha="center", fontsize=6.9, color="#00694C", fontweight="bold",
                  bbox=dict(boxstyle="round,pad=0.14", fc="white", ec=OI["green"], lw=0.6, alpha=0.95),
                  arrowprops=dict(arrowstyle="->", color=OI["green"], lw=1.0))
-    ax2.annotate("1-ep lag\n(5 melts ea.)", xy=(2 + w / 2, 32), xytext=(2.0, 56), ha="center", fontsize=6.9, color="#8A5200", fontweight="bold",
+    ax2.annotate("1-ep delay\n(5 splits ea.)", xy=(2 + w / 2, 32), xytext=(2.0, 56), ha="center", fontsize=6.9, color="#8A5200", fontweight="bold",
                  bbox=dict(boxstyle="round,pad=0.14", fc="white", ec=OI["orange"], lw=0.6, alpha=0.95),
                  arrowprops=dict(arrowstyle="->", color=OI["orange"], lw=1.0))
     ax2.set_xticks(px)
@@ -276,8 +276,8 @@ def make_fig3_three_vendor(gem: list[dict[str, Any]], qwn: list[dict[str, Any]],
     for ax, (key, ylabel, div) in zip(axes, metrics):
         st_v = [sum(r[key] for r in rs if r["mode"] == "Stateless-Live") / div for _, rs in vendors]
         ap_v = [sum(r[key] for r in rs if r["mode"] == "Apto-Memory-Live") / div for _, rs in vendors]
-        ax.bar(x - w / 2, st_v, w, color=OI["gray"], label="Stateless-Live", zorder=3)
-        ax.bar(x + w / 2, ap_v, w, color=OI["green"], label="Apto-Memory-Live (ours)", zorder=3)
+        ax.bar(x - w / 2, st_v, w, color=OI["gray"], label="Without skills", zorder=3)
+        ax.bar(x + w / 2, ap_v, w, color=OI["green"], label="With apto-memory", zorder=3)
         ymax = max(max(st_v), max(ap_v))
         for i in range(len(vendors)):
             red = 100.0 * (1.0 - ap_v[i] / max(1e-9, st_v[i]))
@@ -314,7 +314,7 @@ def make_fig4_cross_vendor(cross: list[dict[str, Any]]) -> None:
     ax1.set_yscale("log")
     ax1.set_ylim(10, 46000)
     ax1.set_ylabel("Pure Wall Time (ms, log)")
-    ax1.set_title("Cross-Vendor Skill Transfer: qwen4-35b-a3b (Ep 0) → NONE (Ep 1–5) → deepseek-v4.1-flash-1214 (Ep 6–9)", pad=28)
+    ax1.set_title("Switching models mid-run: qwen4-35b-a3b (Ep 0) → NONE (Ep 1–5) → deepseek-v4.1-flash-1214 (Ep 6–9)", pad=28)
     ax1.grid(axis="y", color="#eeeeee", linewidth=0.7, which="both")
     for idx, txt in {0: "Cold start\n8 calls", 5: "Flake\n232.3×", 6: "NOISE retry\n0 calls", 7: "Melt\n3 calls", 8: "v1 rescue\n255.9×", 9: "Safe fallback\n6 calls"}.items():
         ax1.text(idx, walls[idx] * 1.32, txt, ha="center", va="bottom", fontsize=7.2, fontweight="bold", color="#111111")
@@ -414,8 +414,8 @@ def make_fig5_and_6(gem: list[dict[str, Any]], qwn: list[dict[str, Any]], dsk: l
     ax.set_yticks(y)
     ax.set_yticklabels([e[0] for e in entries], fontsize=7.8)
     ax.set_xlim(-10.6, 7.6)
-    ax.set_xlabel("Paired Δ API Calls / Episode or Entry (Apto − Stateless, 95% Boot CI)")
-    ax.set_title("Effect-Size Forest Plot: Disk Task vs. BFCL V4")
+    ax.set_xlabel("Change in API calls / episode (apto-memory minus baseline, 95% CI)")
+    ax.set_title("Filesystem Task vs. BFCL V4")
     ax.grid(axis="x", color="#eeeeee", linewidth=0.7)
     fig.tight_layout(pad=0.5)
     fig.savefig(FIG_DIR / "fig6_bfcl_boundary.pdf", bbox_inches="tight")
@@ -434,7 +434,7 @@ def write_tables(m1: list[dict[str, Any]], gem: list[dict[str, Any]], qwn: list[
     m1_st_cpu = sum(r["cpu_ms"] for r in m1 if r["mode"] == "Stateless-Proposer") / 300.0
     out.append(r"""\begin{table}[t]
 \centering
-\caption{Single-episode replay timing (real disk \texttt{WorkspaceCLIAdapter} cross-model trace and \textsc{LOCKED\_BENCH} runtime overhead).}
+\caption{Single-episode timing (real disk \texttt{WorkspaceCLIAdapter} run and \textsc{LOCKED\_BENCH} CPU overhead).}
 \label{tab:cost_breakdown}
 \setlength{\tabcolsep}{4pt}
 \resizebox{\columnwidth}{!}{%
@@ -539,7 +539,7 @@ Model & $\Delta$Calls/ep [Boot 95\% CI] & $t$ 95\% CI & $p_{\mathrm{perm}}$ & $\
     # Table 6: Cross-vendor trace
     out.append(r"""\begin{table*}[t]
 \centering
-\caption{Live cross-model run (\texttt{qwen4-35b-a3b} $\to$ \texttt{NONE} $\to$ \texttt{deepseek-v4.1-flash-1214}; 10/10 solved, 17 calls, 8{,}615 tokens, 0 Phase-2 calls, 0 \texttt{v1} comeback calls).}
+\caption{Switching models mid-run (\texttt{qwen4-35b-a3b} $\to$ \texttt{NONE} $\to$ \texttt{deepseek-v4.1-flash-1214}; 10/10 solved, 17 calls, 8{,}615 tokens, 0 Phase-2 calls, 0 calls when returning to \texttt{v1}).}
 \label{tab:cross_vendor}
 \setlength{\tabcolsep}{4.5pt}
 \resizebox{\textwidth}{!}{%

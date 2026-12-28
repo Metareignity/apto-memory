@@ -2,7 +2,7 @@
 
 \begin{table}[t]
 \centering
-\caption{Single-episode replay timing (real disk \texttt{WorkspaceCLIAdapter} cross-model trace and \textsc{LOCKED\_BENCH} runtime overhead).}
+\caption{Single-episode timing (real disk \texttt{WorkspaceCLIAdapter} run and \textsc{LOCKED\_BENCH} CPU overhead).}
 \label{tab:cost_breakdown}
 \setlength{\tabcolsep}{4pt}
 \resizebox{\columnwidth}{!}{%
@@ -84,7 +84,7 @@ Model & $\Delta$Calls/ep [Boot 95\% CI] & $t$ 95\% CI & $p_{\mathrm{perm}}$ & $\
 
 \begin{table*}[t]
 \centering
-\caption{Live cross-model run (\texttt{qwen4-35b-a3b} $\to$ \texttt{NONE} $\to$ \texttt{deepseek-v4.1-flash-1214}; 10/10 solved, 17 calls, 8{,}615 tokens, 0 Phase-2 calls, 0 \texttt{v1} comeback calls).}
+\caption{Switching models mid-run (\texttt{qwen4-35b-a3b} $\to$ \texttt{NONE} $\to$ \texttt{deepseek-v4.1-flash-1214}; 10/10 solved, 17 calls, 8{,}615 tokens, 0 Phase-2 calls, 0 calls when returning to \texttt{v1}).}
 \label{tab:cross_vendor}
 \setlength{\tabcolsep}{4.5pt}
 \resizebox{\textwidth}{!}{%

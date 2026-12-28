@@ -22,7 +22,7 @@
 \raggedbottom
 \makeatletter\setlength{\@fptop}{0pt}\makeatother
 
-\title{\textbf{\textsc{apto-memory}:\\Saving and Replaying Repeated LLM Tool Workflows}}
+\title{\textbf{apto-memory:\\Saving and Replaying Repeated LLM Tool Workflows}}
 
 \author{
   M Hammad Masood\\
@@ -35,71 +35,71 @@
 \maketitle
 
 \begin{abstract}
-LLM agents that call tools often repeat the same sequence of steps on many different services or records, paying for full model inference every time even when only an ID changes. Saving text notes for retrieval helps the model avoid some mistakes, but the prompt still has to be decoded on every step, and old notes can steer the model wrong after a tool changes. We built \textsc{apto-memory} (v1.1), a 1{,}020-line Python standard-library package with no dependencies. After the model solves a task once, \textsc{apto-memory} replaces concrete IDs with variables, records the steps and expected state changes as a SHA-256-checked JSONL file (\texttt{MacroSkill}), and replays it directly on new inputs with no model call. A weighted counter (\texttt{OutcomeDist}) tells isolated tool errors (\texttt{NOISE}, retried once locally) apart from repeated mismatches (\texttt{LATENT\_SPLIT}), which ask the model once to add a separate branch while leaving the old version intact. A running success rate (\texttt{BetaUtilityGate}) turns off skills that stop working.
+When an LLM agent fixes services, runs checks, or updates records, it often repeats the same sequence of tool calls on many different inputs and pays for a model call on every step. Retrieval memory helps avoid some mistakes by adding notes to the prompt, but the model still has to run on every step, and old notes can cause errors after a tool changes. We describe apto-memory (v1.1), a 1{,}020-line Python standard-library package with no dependencies. Once the model completes a task, apto-memory turns concrete IDs into variables, writes the steps, conditions, and expected state changes to a SHA-256-checked JSONL file, and runs those steps directly on new inputs without calling the model. After a step fails once following a steady streak of matching runs, it retries once locally. If the failure repeats, it calls the model once to add a separate branch while leaving the old version untouched, and a running success rate disables workflows that stop working.
 
-On a held-out 1{,}200-episode synthetic test (\textsc{LOCKED\_BENCH}, 5 seeds), calls dropped from 1{,}047 to 158 (84.91\%, $p_{\mathrm{perm}}=0.0625$) and simulated tokens from 413{,}860 to 33{,}022 (92.02\%), with 0 stale-note errors versus 5 for a text-RAG baseline. Compared with splitting on every mismatch, local retry cut noisy-phase calls from 68 to 16 (76.47\%) while adding a one-episode lag when rules changed. On a 12-episode real-filesystem task (\texttt{WorkspaceCLIAdapter}, sleep time excluded), API calls fell 68 to 16 (76.47\%, 3.88$\times$ faster) on Google \texttt{gemini-3.5-flash-lite} and 89 to 11 (87.64\%, 7.41$\times$ faster) on Alibaba \texttt{qwen4-35b-a3b}, both using 0 calls when returning to \texttt{v1}. One skill saved by \texttt{qwen4-35b-a3b} ran five \texttt{v1} episodes with no model loaded (29.0 to 36.8\,ms each, retrying a \texttt{set\_env} error 232.3$\times$ faster than the first run) and handled \texttt{svc\_08} (\texttt{v1}) in 27.0\,ms for \texttt{deepseek-v4.1-flash-1214}, which failed 0/7 on \texttt{v1} alone. On \textsc{BFCL~V4} \texttt{multi\_turn\_base} (\texttt{qwen4-max}, $n=6$; \texttt{glm-5.4}, $n=8$), no saved skill ran (\texttt{macro\_invocations=0}) and confidence intervals crossed zero.
+On a held-out 1{,}200-episode synthetic test (\textsc{LOCKED\_BENCH}, 5 seeds), calls fell from 1{,}047 to 158 (84.91\%, $p_{\mathrm{perm}}=0.0625$) and simulated tokens from 413{,}860 to 33{,}022 (92.02\%), with 0 errors from outdated notes compared with 5 for text retrieval. Retrying isolated failures cut noisy-phase calls from 68 to 16 (76.47\%) compared with splitting on every mismatch, at the cost of a one-episode delay when rules changed. On a 12-episode real-filesystem task (sleep time excluded), API calls fell 68 to 16 (76.47\%, 3.88$\times$ faster) on Google \texttt{gemini-3.5-flash-lite} and 89 to 11 (87.64\%, 7.41$\times$ faster) on Alibaba \texttt{qwen4-35b-a3b}, using 0 calls when returning to \texttt{v1}. One file saved by \texttt{qwen4-35b-a3b} ran five \texttt{v1} episodes without any model loaded (29.0 to 36.8\,ms each, retrying a \texttt{set\_env} error in 29.7\,ms) and completed \texttt{svc\_08} (\texttt{v1}) in 27.0\,ms for \texttt{deepseek-v4.1-flash-1214}, which went 0/7 on \texttt{v1} alone. On \textsc{BFCL~V4} \texttt{multi\_turn\_base} (\texttt{qwen4-max}, $n=6$; \texttt{glm-5.4}, $n=8$), no saved workflow was used and call-count confidence intervals crossed zero.
 \end{abstract}
 
 \section{Introduction}
 \label{sec:intro}
 
-When an LLM agent fixes services, runs deploy checks, or updates records through a CLI or Model Context Protocol (MCP) server, it usually cycles through reasoning, a tool call, and an observation on every step~\cite{yao2023react}. If the same five- or eight-step task runs across fifty services, the model still gets called 250 to 400 times. Most of those calls make the exact same decision with a different target name.
+Most tool-using LLM agents run a loop of reasoning, calling a tool, and reading the result~\cite{yao2023react}. When the same five- or eight-step task runs across fifty different services, the agent still calls the model 250 to 400 times. Most of those calls make the same choice with a different service name.
 
-Saving past runs or short written hints in retrieval memory cuts down on trial and error~\cite{zhao2024expel,wang2025awm,chhikara2025mem0,rasmussen2025zep}. It does not drop the per-step model call, because text hints still sit inside a prompt that has to be read and decoded. Old notes also linger after a tool update: when a service moves from \texttt{v1} to \texttt{v2} and needs a migration step, a \texttt{v1} note still looks relevant and leads to wrong calls.
+Storing past runs or written tips in retrieval memory reduces some trial and error~\cite{zhao2024expel,wang2025awm,chhikara2025mem0,rasmussen2025zep}. It does not remove the model call on each step because the retrieved text still goes into the prompt. Outdated notes also stick around: once a service switches from \texttt{v1} to \texttt{v2} and needs a migration step, an old \texttt{v1} note still looks relevant and causes mistakes.
 
-A simpler option is to save the solved step sequence as a checked file and run it directly. Two practical issues show up quickly. First, real tools fail occasionally. Throwing away a saved workflow after a single network or disk hiccup sends the agent back to slow model calls, while ignoring errors hides real tool changes. Second, saved skills should not depend on Python \texttt{pickle} or one vendor's internal state. A plain JSONL file with hashes can be checked on load and shared across providers or run with no model at all.
+Another approach is to record the solved steps and run them directly as code. Two practical issues come up quickly. First, real tools fail once in a while. Discarding a saved workflow on the first transient error forces the agent back to slow model calls, while ignoring errors hides actual tool changes. Second, a saved file should not rely on Python \texttt{pickle} or internal state tied to one model provider. A plain JSONL file with hashes can be checked on load, moved to another model, or run without a model loaded.
 
-If $f_{\mathrm{slow}}$ is the share of steps that still call the model (first runs and repairs) and $f_{\mathrm{fast}} = 1 - f_{\mathrm{slow}}$ runs locally, average step cost is:
+If $f_{\mathrm{slow}}$ is the share of steps that call the model (initial runs and repairs) and $f_{\mathrm{fast}} = 1 - f_{\mathrm{slow}}$ runs locally, the average cost per step is
 \begin{equation}
   C_{\mathrm{total}} = C_{\mathrm{tool}} + f_{\mathrm{slow}}\,C_{\mathrm{prop}} + f_{\mathrm{fast}}\,C_{\mathrm{sym}} + C_{\mathrm{compile}},
   \label{eq:amortized}
 \end{equation}
-where model calls cost much more than local checks ($C_{\mathrm{prop}} \gg C_{\mathrm{sym}}$) and saving cost $C_{\mathrm{compile}}$ happens once. Speedups approach $1/f_{\mathrm{slow}}$ when multi-step tasks repeat, and stay near $1\times$ when tasks are short and varied.
+where model calls cost much more than local checks ($C_{\mathrm{prop}} \gg C_{\mathrm{sym}}$) and saving cost $C_{\mathrm{compile}}$ is paid once. Savings grow toward $1/f_{\mathrm{slow}}$ on repeated multi-step tasks, and stay close to $1\times$ when tasks are short and varied.
 
-We evaluate \textsc{apto-memory} v1.1 (1{,}020 lines of pure Python stdlib, zero dependencies) across four workloads: a held-out 1{,}200-episode synthetic suite (\textsc{LOCKED\_BENCH}), a 12-episode real-filesystem task on three model providers, a cross-model run (\texttt{qwen4-35b-a3b} to no model to \texttt{deepseek-v4.1-flash-1214}), and \textsc{BFCL~V4} \texttt{multi\_turn\_base}~\cite{patil2025bfcl}, where saved skills did not help. We also include a small MCP JSON-RPC 2.0 wrapper (\texttt{apto-mcp-proxy}).
+We evaluate apto-memory v1.1 (1{,}020 lines of pure Python standard library, no external dependencies) on four workloads: a held-out 1{,}200-episode synthetic test (\textsc{LOCKED\_BENCH}), a 12-episode real-filesystem task across three models, a run that switches from \texttt{qwen4-35b-a3b} to no model to \texttt{deepseek-v4.1-flash-1214}, and \textsc{BFCL~V4} \texttt{multi\_turn\_base}~\cite{patil2025bfcl}, where saved workflows did not help. We also ship a small MCP JSON-RPC 2.0 proxy (\texttt{apto-mcp-proxy}).
 
 \newpage
 \section{Related Work}
 \label{sec:related}
 
-ReAct~\cite{yao2023react} set up the standard loop of reasoning and tool calls. Benchmarks like \textsc{AppWorld}~\cite{trivedi2024appworld} (457 APIs with loops and branching) and \textsc{BFCL}~\cite{patil2025bfcl} (multi-turn function calls checked against final state) help show where simple step replay falls short.
+ReAct~\cite{yao2023react} established the common loop of reasoning and calling tools. Benchmarks such as \textsc{AppWorld}~\cite{trivedi2024appworld} (457 APIs needing loops and branching) and \textsc{BFCL}~\cite{patil2025bfcl} (multi-turn calls checked against final state) show where simple step replay runs out of room.
 
-Several papers save past agent experience to put back into prompts. \textsc{Voyager}~\cite{wang2023voyager} keeps JavaScript skills in a vector store. \textsc{ExpeL}~\cite{zhao2024expel} and Agent Workflow Memory~\cite{wang2025awm} pull out written rules or templates to add at test time. MemGPT~\cite{packer2023memgpt}, Zep~\cite{rasmussen2025zep}, and Mem0~\cite{chhikara2025mem0} focus on long-term memory for facts and chat history. Those tools answer what is true about a user or task; \textsc{apto-memory} replays a known sequence of state changes without calling the model on every step.
+Most agent memory work puts past experience back into future prompts. \textsc{Voyager}~\cite{wang2023voyager} stores JavaScript functions in a vector database. \textsc{ExpeL}~\cite{zhao2024expel} and Agent Workflow Memory~\cite{wang2025awm} extract rules or templates to add at test time. MemGPT~\cite{packer2023memgpt}, Zep~\cite{rasmussen2025zep}, and Mem0~\cite{chhikara2025mem0} store facts and chat history. Those systems track what is true about a user or task; apto-memory replays a known sequence of state changes without calling the model on each step.
 
-A group of 2026 papers pushes closer to running saved workflows directly. Progressive Crystallization~\cite{malik2026progressive} turns repeated AIOps traces into fixed workflows. Zero-Mem~\cite{xiao2026zeromem} avoids LLM calls during memory lookup. Muscle Memory~\cite{omran2026muscle} argues for turning repeated intents into dedicated routines. BASM~\cite{lin2026basm} adds conditions telling agents when not to copy an old skill, and Recuris~\cite{yu2026recuris} separates working and long-term memory with meta-agent checks.
+Several 2026 papers move closer to running saved workflows directly. Progressive Crystallization~\cite{malik2026progressive} turns repeated AIOps traces into fixed scripts. Zero-Mem~\cite{xiao2026zeromem} avoids LLM calls during memory lookup. Muscle Memory~\cite{omran2026muscle} argues for turning repeated intents into dedicated routines. BASM~\cite{lin2026basm} adds conditions explaining when not to copy an old skill, and Recuris~\cite{yu2026recuris} splits working and long-term memory with meta-agent checks.
 
-Design-wise, \textsc{apto-memory} sits in Kautz's Type~2 neuro-symbolic category~\cite{kautz2022third}: regular code stays in charge and calls the model only when needed. Its state diffs follow the STRIPS add/delete format~\cite{fikes1971strips}, and merging two matching skills uses Plotkin's anti-unification~\cite{plotkin1970note}. The implementation stays small, stdlib-only, and stores checked JSONL files that load under any provider.
+In design terms, apto-memory fits hybrid symbolic-neural setups~\cite{kautz2022third} where ordinary code controls execution and calls the model only when needed. State changes use add/delete sets like STRIPS~\cite{fikes1971strips}, and merging two matching workflows uses anti-unification~\cite{plotkin1970note}. The implementation stays small, stdlib-only, and writes checked JSONL files.
 
-\section{System Design}
+\section{How It Works}
 \label{sec:arch}
 
 \begin{figure*}[t]
   \centering
   \includegraphics[width=0.96\textwidth]{figures/fig1_architecture.pdf}
-  \caption{How \textsc{apto-memory} v1.1 runs. The model handles new tasks and repeated mismatches. Repeat runs stay inside the dashed local runtime with no model calls; a single unexpected error retries once locally.}
+  \caption{Execution flow in apto-memory v1.1. The model runs only on new tasks and repeated mismatches. Repeat runs stay inside the local runtime without calling the model; a single unexpected error retries once.}
   \label{fig:arch}
 \end{figure*}
 
-\begin{tcolorbox}[colback=blue!3!white,colframe=blue!45!black,boxrule=0.7pt,arc=2mm,left=6pt,right=6pt,top=5pt,bottom=5pt,halign title=left,title=\textbf{\small Example Run: Cross-Model Trace (\texttt{WorkspaceCLIAdapter})}]
+\begin{tcolorbox}[colback=blue!3!white,colframe=blue!45!black,boxrule=0.7pt,arc=2mm,left=6pt,right=6pt,top=5pt,bottom=5pt,halign title=left,title=\textbf{\small Example Run: Switching Models (\texttt{WorkspaceCLIAdapter})}]
 \small
-\textbf{Ep~0 (\texttt{svc\_00, v1}, \texttt{qwen4-35b-a3b}):} First run takes 8 calls (6{,}909.9\,ms) and saves \texttt{sk\_1301e3c66b2a6ead} to JSONL.\\
+\textbf{Ep~0 (\texttt{svc\_00, v1}, \texttt{qwen4-35b-a3b}):} Takes 8 calls (6{,}909.9\,ms) and saves \texttt{sk\_1301e3c66b2a6ead} to JSONL.\\
 \textbf{Ep~1--4 (\texttt{svc\_01..04, v1}, \texttt{NONE}):} Runs with no model in 29.0--36.8\,ms (0 calls).\\
-\textbf{Ep~5 (\texttt{svc\_05, v1}, \texttt{set\_env} error, \texttt{NONE}):} Counted as \texttt{NOISE}, retried once, done in 29.7\,ms (232.3$\times$ vs.\ Ep~0).\\
+\textbf{Ep~5 (\texttt{svc\_05, v1}, \texttt{set\_env} error, \texttt{NONE}):} Marked \texttt{NOISE}, retried once, done in 29.7\,ms (232.3$\times$ faster than Ep~0).\\
 \textbf{Ep~6 (\texttt{svc\_06, v2}, \texttt{deepseek}):} First \texttt{v2} mismatch lands in \texttt{NOISE} on a no-op \texttt{migrate\_schema}, retries, done in 36.8\,ms (0 calls).\\
 \textbf{Ep~7 (\texttt{svc\_07, v2}, \texttt{deepseek}):} Second mismatch triggers \texttt{LATENT\_SPLIT}; 3 calls add \texttt{neg=[schema(\$v0,v2)]} to \texttt{v1}.\\
-\textbf{Ep~8 (\texttt{svc\_08, v1}, \texttt{deepseek}):} Saved \texttt{v1} skill finishes \texttt{svc\_08} in 27.0\,ms (0 calls, 255.9$\times$ vs.\ Ep~0).\\
-\textbf{Ep~9 (\texttt{svc\_09, v2}, \texttt{deepseek}):} Mistyped sibling guard does not match; falls back to 6 calls and saves \texttt{sk\_33320136ce9efa74}.
+\textbf{Ep~8 (\texttt{svc\_08, v1}, \texttt{deepseek}):} Saved \texttt{v1} workflow solves \texttt{svc\_08} in 27.0\,ms (0 calls, 255.9$\times$ faster than Ep~0).\\
+\textbf{Ep~9 (\texttt{svc\_09, v2}, \texttt{deepseek}):} Wrong condition on the new branch does not match; falls back to 6 calls and saves \texttt{sk\_33320136ce9efa74}.
 \end{tcolorbox}
 
-Figure~\ref{fig:arch} shows the flow. The core sits in seven stdlib files (\texttt{schema.py}, \texttt{belief.py}, \texttt{protocols.py}, \texttt{compiler.py}, \texttt{store.py}, \texttt{runtime.py}, \texttt{\_\_init\_\_.py}) totaling 1{,}020 non-blank lines. Full settings and hashes are in Appendix~A (Tables~\ref{tab:hparams} and~\ref{tab:parity}).
+Figure~\ref{fig:arch} outlines the flow. Seven stdlib files (\texttt{schema.py}, \texttt{belief.py}, \texttt{protocols.py}, \texttt{compiler.py}, \texttt{store.py}, \texttt{runtime.py}, \texttt{\_\_init\_\_.py}) total 1{,}020 non-blank lines. Full settings and hashes are in Appendix~A (Tables~\ref{tab:hparams} and~\ref{tab:parity}).
 
-\subsection{Saving Steps with Variables}
-States are sorted sets of key-value facts $f=(r,(a_1,\dots,a_k))$, so each tool call produces a diff $\Delta(s,s')=(s'\setminus s,\, s\setminus s')$ of added and removed facts. IDs and table keys use \texttt{hashlib.blake2b(sort\_keys=True, digest\_size=16)} instead of Python's salted \texttt{hash()}, so output files match byte-for-byte across \texttt{PYTHONHASHSEED} values.
+\subsection{Recording Steps and Variables}
+States are sorted sets of key-value facts $f=(r,(a_1,\dots,a_k))$. Each tool call produces a diff $\Delta(s,s')=(s'\setminus s,\, s\setminus s')$ of added and removed facts. IDs and lookup keys use \texttt{hashlib.blake2b(sort\_keys=True, digest\_size=16)} instead of Python's randomized \texttt{hash()}, so saved files match byte-for-byte across \texttt{PYTHONHASHSEED} values.
 
-When the model finishes a first run, \texttt{SkillCompiler.lift\_single\_trace} swaps concrete IDs for \texttt{\$v0, \$v1, \dots} in sorted order. Each step keeps only the preconditions that matter for later steps: facts removed by that step or a later one, plus facts referencing IDs created earlier. Two skills with the same step names can be merged by turning differing constants into variables. During replay, \texttt{\_bind\_diff\_outputs} matches each tool's actual diff against the expected diff and fills in newly created IDs (such as a session token) for the remaining steps.
+When the model finishes a task for the first time, \texttt{SkillCompiler.lift\_single\_trace} swaps concrete IDs for \texttt{\$v0, \$v1, \dots} in sorted order. Each step keeps the facts needed by later steps: facts removed at that step or later, plus facts using IDs created earlier. Two saved workflows (\texttt{MacroSkill}) with the same step names can be merged by turning differing constants into variables. During replay, \texttt{\_bind\_diff\_outputs} compares the actual diff against the expected diff and fills in newly created IDs (such as a session token) before moving to the next step.
 
-\subsection{Retrying Errors vs.\ Splitting on Changes}
-Each step tracks a weighted count of observed state-diff hashes ($\gamma=0.98$): $w_k \leftarrow \gamma w_k + \mathbb{1}[k=d]$, $W=\sum_k w_k$, $p_k=w_k/W$, and $H=-\sum_k p_k \log_2 p_k$. Ordering the top two shares as $p_{(1)} \ge p_{(2)}$:
+\subsection{When to Retry vs.\ When to Split}
+Each step in \texttt{OutcomeDist} keeps a decaying count of seen diff hashes ($\gamma=0.98$): $w_k \leftarrow \gamma w_k + \mathbb{1}[k=d]$, $W=\sum_k w_k$, $p_k=w_k/W$, and $H=-\sum_k p_k \log_2 p_k$. Ordering the top two shares as $p_{(1)} \ge p_{(2)}$:
 {\small\begin{equation}
   \mathrm{classify} = \begin{cases}
     \texttt{CLEAN} & |\mathcal{D}|\le 1 \;\text{or}\; p_{(1)}\ge 0.95,\\
@@ -111,27 +111,27 @@ Each step tracks a weighted count of observed state-diff hashes ($\gamma=0.98$):
   \label{eq:classify}
 \end{equation}}
 
-Suppose a step succeeds $n$ times in a row and then fails once. After decay, $w'_{\mathrm{ok}}=\sum_{j=1}^n \gamma^j$ and $w'_{\mathrm{err}}=1$, so $p_{(2)}=1/(1+w'_{\mathrm{ok}})$. The mismatch is treated as \texttt{NOISE} only when $p_{(2)}<0.20$, or $w'_{\mathrm{ok}}>4$ (since $H(0.20)=0.722<0.75$, the entropy check does not trigger first). At $\gamma=0.98$, $n=4$ gives $w'_{\mathrm{ok}}=3.804$ ($p_{(2)}=0.208$, so it splits), while $n=5$ gives $w'_{\mathrm{ok}}=4.708$ ($p_{(2)}=0.175$, $H=0.669$, so it retries once). Early on, the runtime asks the model; after five clean runs it retries single errors on its own (Figure~\ref{fig:boundary}).
+If a step succeeds $n$ times in a row and then fails once, decay leaves $w'_{\mathrm{ok}}=\sum_{j=1}^n \gamma^j$ and $w'_{\mathrm{err}}=1$, so $p_{(2)}=1/(1+w'_{\mathrm{ok}})$. The mismatch is treated as \texttt{NOISE} only when $p_{(2)}<0.20$, or $w'_{\mathrm{ok}}>4$ (since $H(0.20)=0.722<0.75$, the entropy check does not fire first). At $\gamma=0.98$, $n=4$ gives $w'_{\mathrm{ok}}=3.804$ ($p_{(2)}=0.208$, so it splits), while $n=5$ gives $w'_{\mathrm{ok}}=4.708$ ($p_{(2)}=0.175$, $H=0.669$, so it retries once). Early on, it asks the model; after five clean runs it retries single errors on its own (Figure~\ref{fig:boundary}).
 
-\subsection{Branching and Skipping Broken Skills}
-When a step hits \texttt{LATENT\_SPLIT}, \texttt{AptoRuntime} sends one \texttt{ContradictionPacket} holding the failing state, up to five passing states, both diffs, and $H$. If the model returns a branch patch $(g^+, g^-, a_{\mathrm{rep}}, \widehat{\Delta}_{\mathrm{rep}})$, \texttt{surgical\_melt} adds negative condition $g^-$ to step $i$ of the old skill $\pi$ and creates a new branch $\pi_{\mathrm{sib}}$ requiring $g^+$ and the replacement step. When $g^+ = g^- = \{g\}$, both cannot match the same state $s_i$ because $\theta(g)\notin s_i$ and $\theta(g)\in s_i$ exclude each other. Old \texttt{v1} inputs keep running $\pi'$ with no retraining.
+\subsection{Branching and Disabling Bad Workflows}
+On \texttt{LATENT\_SPLIT}, \texttt{AptoRuntime} sends one \texttt{ContradictionPacket} holding the failing state, up to five passing states, both diffs, and $H$. If the model returns a branch patch $(g^+, g^-, a_{\mathrm{rep}}, \widehat{\Delta}_{\mathrm{rep}})$, \texttt{surgical\_melt} adds negative condition $g^-$ to step $i$ of the old workflow $\pi$ and creates a new branch $\pi_{\mathrm{sib}}$ requiring $g^+$ and the replacement step. When $g^+ = g^- = \{g\}$, both cannot match the same state $s_i$, so older \texttt{v1} inputs keep using $\pi'$ without retraining.
 
-Each skill also keeps a running success rate using a $\mathrm{Beta}(\alpha,\beta)$ counter starting at $(2,1)$ ($\hat{p}=\alpha/(\alpha+\beta)$). It runs only when $\hat{p}\ge 0.65$ and expected savings $\hat{p}\,\bar{k}_{\mathrm{saved}}C_{\mathrm{prop}}-(1-\hat{p})\,\bar{s}_{\mathrm{skill}}C_{\mathrm{step}}>0$ (defaults $C_{\mathrm{prop}}=10, C_{\mathrm{step}}=1$).
+\texttt{BetaUtilityGate} tracks a running success rate with a $\mathrm{Beta}(\alpha,\beta)$ counter starting at $(2,1)$ ($\hat{p}=\alpha/(\alpha+\beta)$). A saved workflow runs only when $\hat{p}\ge 0.65$ and expected savings $\hat{p}\,\bar{k}_{\mathrm{saved}}C_{\mathrm{prop}}-(1-\hat{p})\,\bar{s}_{\mathrm{skill}}C_{\mathrm{step}}>0$ (defaults $C_{\mathrm{prop}}=10, C_{\mathrm{step}}=1$).
 
-\subsection{File Format and MCP Wrapper}
-\texttt{SkillStore} writes plain JSONL lines with a SHA-256 hash on each record (no \texttt{pickle}); editing a byte raises \texttt{ValueError} on load. Model outputs must pass an \texttt{allowed\_ops} list and JSON shape check before running. \texttt{MCPToolProxy} (\texttt{src/apto\_adapters/mcp\_proxy.py}, 210 lines of stdlib) wraps callable or stdio MCP JSON-RPC~2.0 servers (\texttt{tools/list}, \texttt{tools/call}) and provides the \texttt{apto-mcp-proxy} CLI (Appendix~D).
+\subsection{Storage and MCP Proxy}
+\texttt{SkillStore} saves JSONL lines with a SHA-256 hash on each line (no \texttt{pickle}); editing any byte raises \texttt{ValueError} on load. Model outputs must match \texttt{allowed\_ops} and the expected JSON fields before running. \texttt{MCPToolProxy} (\texttt{src/apto\_adapters/mcp\_proxy.py}, 210 lines of stdlib) wraps callable or stdio MCP JSON-RPC~2.0 servers (\texttt{tools/list}, \texttt{tools/call}) and provides the \texttt{apto-mcp-proxy} CLI (Appendix~D).
 
 \section{Setup}
 \label{sec:exp}
 
-Runs executed one at a time on a Windows~11 laptop (AMD Ryzen~7~7730U, AC power, no extra Python processes). All 30 frozen source files in the lab repo matched their recorded SHA-256 hashes before and after each run (Appendix~A). Rate-limit pauses and HTTP 429 backoff waits were logged in \texttt{pace\_sleep\_ms} and subtracted from \texttt{wall\_ms}. Tables report 10{,}000-resample paired bootstrap 95\% confidence intervals (\texttt{seed=2026}), paired Student-$t$ 95\% intervals, and exact two-sided sign-flip permutation $p$-values ($2^5=32$ flips on \textsc{LOCKED\_BENCH}, $2^{12}=4{,}096$ on 12-episode live runs, and $2^n$ on \textsc{BFCL~V4}). API keys came only from environment variables.
+Runs ran one at a time on a Windows~11 laptop (AMD Ryzen~7~7730U, AC power, no other Python processes). All 30 frozen source files in the lab repo matched their recorded SHA-256 hashes before and after each run (Appendix~A). Rate-limit pauses and HTTP 429 retry waits were logged in \texttt{pace\_sleep\_ms} and subtracted from \texttt{wall\_ms}. Tables report 10{,}000-resample paired bootstrap 95\% confidence intervals (\texttt{seed=2026}), paired Student-$t$ 95\% intervals, and exact two-sided sign-flip permutation $p$-values ($2^5=32$ flips on \textsc{LOCKED\_BENCH}, $2^{12}=4{,}096$ on 12-episode live runs, and $2^n$ on \textsc{BFCL~V4}). API keys came only from environment variables.
 
 \paragraph{Workloads.}
 \begin{itemize}
-  \item \textbf{\textsc{LOCKED\_BENCH} (1{,}200 episodes):} Synthetic test on held-out seeds \texttt{100--104} (60 episodes per seed, 4 modes) sharing no action names, fact names, entity prefixes, or drift labels with the dev split. Phases A--D (15 episodes each) cover clean tasks (G1/G2/G3), random errors, changed rules, and combined tasks plus 7 trap episodes per seed. Modes: \texttt{Stateless-Proposer}, \texttt{Proposer-Plus-TextRAG} (text hints added to prompts), \texttt{Apto-Memory-Deterministic} (splits on every mismatch), and \texttt{Apto-Memory-Probabilistic}.
-  \item \textbf{Real filesystem (\texttt{WorkspaceCLIAdapter}, 12 episodes):} Creates real folders with \texttt{service.json}, \texttt{.env}, \texttt{.service.lock}, and \texttt{schema\_version.txt} and checks disk state after each episode across 6 actions. Episodes \texttt{svc\_00..04} and \texttt{svc\_06} are clean \texttt{v1}; \texttt{svc\_05} injects one \texttt{set\_env} error; \texttt{svc\_07..08} and \texttt{svc\_11} require \texttt{migrate\_schema} (\texttt{v2}); \texttt{svc\_09..10} go back to \texttt{v1}. Tested on Google \texttt{gemini-3.5-flash-lite}, Alibaba \texttt{qwen4-35b-a3b}, and DeepSeek \texttt{deepseek-v4.1-flash-1214}.
-  \item \textbf{Cross-model run (10 episodes):} One JSONL file shared across \texttt{svc\_00 (v1)} under \texttt{qwen4-35b-a3b}, \texttt{svc\_01..05 (v1)} with \texttt{\_NullProposer} (\texttt{NONE}, error on \texttt{svc\_05}), and \texttt{svc\_06..09} (\texttt{v2, v2, v1, v2}) under \texttt{deepseek-v4.1-flash-1214}.
-  \item \textbf{\textsc{BFCL~V4} and \textsc{AppWorld}:} Paired runs on \textsc{BFCL~V4} \texttt{multi\_turn\_base} using unmodified \texttt{bfcl-eval 2026.3.23} and its official checker (\texttt{qwen4-max}, $n=6$; \texttt{glm-5.4}, $n=8$ pairs before hitting DashScope's free-tier cap), plus dev checks on \textsc{AppWorld}~\cite{trivedi2024appworld}.
+  \item \textbf{\textsc{LOCKED\_BENCH} (1{,}200 episodes):} Synthetic test on held-out seeds \texttt{100--104} (60 episodes per seed, 4 modes) sharing no action names, fact names, entity prefixes, or drift labels with the dev split. Phases A--D (15 episodes each) cover clean tasks (G1/G2/G3), random errors, changed rules, and combined tasks plus 7 trap episodes per seed. Modes: \texttt{Stateless-Proposer}, \texttt{Proposer-Plus-TextRAG} (text notes added to prompts), \texttt{Apto-Memory-Deterministic} (splits on every mismatch), and \texttt{Apto-Memory-Probabilistic}.
+  \item \textbf{Filesystem task (\texttt{WorkspaceCLIAdapter}, 12 episodes):} Creates real folders with \texttt{service.json}, \texttt{.env}, \texttt{.service.lock}, and \texttt{schema\_version.txt} and checks disk state after each episode across 6 actions. Episodes \texttt{svc\_00..04} and \texttt{svc\_06} are clean \texttt{v1}; \texttt{svc\_05} injects one \texttt{set\_env} error; \texttt{svc\_07..08} and \texttt{svc\_11} require \texttt{migrate\_schema} (\texttt{v2}); \texttt{svc\_09..10} go back to \texttt{v1}. Tested on Google \texttt{gemini-3.5-flash-lite}, Alibaba \texttt{qwen4-35b-a3b}, and DeepSeek \texttt{deepseek-v4.1-flash-1214}.
+  \item \textbf{Switching models mid-run (10 episodes):} One JSONL file shared across \texttt{svc\_00 (v1)} under \texttt{qwen4-35b-a3b}, \texttt{svc\_01..05 (v1)} with \texttt{\_NullProposer} (\texttt{NONE}, error on \texttt{svc\_05}), and \texttt{svc\_06..09} (\texttt{v2, v2, v1, v2}) under \texttt{deepseek-v4.1-flash-1214}.
+  \item \textbf{\textsc{BFCL~V4} and \textsc{AppWorld}:} Paired runs on \textsc{BFCL~V4} \texttt{multi\_turn\_base} using unmodified \texttt{bfcl-eval 2026.3.23} and its official checker (\texttt{qwen4-max}, $n=6$; \texttt{glm-5.4}, $n=8$ pairs before hitting DashScope's API quota limit), plus dev checks on \textsc{AppWorld}~\cite{trivedi2024appworld}.
 \end{itemize}
 
 \section{Results}
@@ -139,42 +139,42 @@ Runs executed one at a time on a Windows~11 laptop (AMD Ryzen~7~7730U, AC power,
 
 \input{tables/generated_tables.tex}
 
-\subsection{Replay Speed}
-Table~\ref{tab:cost_breakdown} shows single-episode timings. Solving \texttt{svc\_00} from scratch took 6{,}909.9\,ms over 8 LLM calls. With no model loaded, clean \texttt{v1} replays averaged 33.0\,ms (209.5$\times$ faster), \texttt{svc\_05} with a \texttt{set\_env} error took 29.7\,ms (232.3$\times$), and DeepSeek's \texttt{svc\_08} replay took 27.0\,ms (255.9$\times$). In \textsc{LOCKED\_BENCH}, the Python runtime averaged 0.317\,ms of CPU per episode across 300 episodes.
+\subsection{Replay Timing}
+Table~\ref{tab:cost_breakdown} lists single-episode timings. Solving \texttt{svc\_00} from scratch took 6{,}909.9\,ms over 8 LLM calls. With no model loaded, clean \texttt{v1} replays averaged 33.0\,ms (209.5$\times$ faster), \texttt{svc\_05} with a \texttt{set\_env} error took 29.7\,ms (232.3$\times$), and DeepSeek's \texttt{svc\_08} replay took 27.0\,ms (255.9$\times$). In \textsc{LOCKED\_BENCH}, the Python runtime used 0.317\,ms of CPU per episode across 300 episodes.
 
 \subsection{\textsc{LOCKED\_BENCH} (1{,}200 Episodes)}
 \begin{figure*}[t]
   \centering
   \includegraphics[width=0.94\textwidth]{figures/fig2_locked_bench.pdf}
-  \caption{Blind \textsc{LOCKED\_BENCH} (5 seeds, 60 episodes/seed). (A) Cumulative calls per seed ($\pm 1$ SD shaded). (B) Total calls by phase comparing split-on-every-mismatch against retry-first.}
+  \caption{Synthetic held-out test \textsc{LOCKED\_BENCH} (5 seeds, 60 episodes/seed). (A) Cumulative calls per seed ($\pm 1$ SD shaded). (B) Calls by phase comparing always splitting against retrying once first.}
   \label{fig:locked}
 \end{figure*}
 
-All four modes solved 100.0\% of episodes (Tables~\ref{tab:locked_bench}--\ref{tab:locked_ci}, Figure~\ref{fig:locked}). \texttt{Apto-Memory-Probabilistic} cut calls from 1{,}047 to 158 (84.91\%, 6.63$\times$ fewer, $p_{\mathrm{perm}}=0.0625$) and simulated tokens from 413{,}860 to 33{,}022 (92.02\%), running 89.27\% of steps locally. \texttt{Proposer-Plus-TextRAG} cut tokens 18.23\% via shorter prompts, but used slightly more calls than stateless (1{,}052 vs.\ 1{,}047) and made 5 stale-note errors in Phase~C. Both \textsc{apto-memory} modes made 0 stale-note errors.
+All four modes solved 100.0\% of episodes (Tables~\ref{tab:locked_bench}--\ref{tab:locked_ci}, Figure~\ref{fig:locked}). \texttt{Apto-Memory-Probabilistic} cut calls from 1{,}047 to 158 (84.91\%, $p_{\mathrm{perm}}=0.0625$) and simulated tokens from 413{,}860 to 33{,}022 (92.02\%), running 89.27\% of steps locally. \texttt{Proposer-Plus-TextRAG} cut tokens 18.23\% via shorter prompts, but used slightly more calls than baseline (1{,}052 vs.\ 1{,}047) and made 5 errors from outdated notes in Phase~C. Both apto-memory modes made 0 errors from outdated notes.
 
-In noisy Phase~B, retrying single errors saved 17 splits (22 down to 5) and cut calls from 68 to 16 (76.47\% fewer than splitting on every mismatch). The cost shows up at the start of Phase~C: after clean runs, the first changed episode per task group retries once before escalating, raising Phase-C calls from 20 to 32 while keeping the same 5 splits and fewer Phase-D calls (65 vs.\ 70).
+In noisy Phase~B, retrying single errors avoided 17 splits (22 down to 5) and cut calls from 68 to 16 (76.47\% fewer than always splitting). The tradeoff shows up at the start of Phase~C: after clean runs, the first changed episode in each task group retries once before escalating, raising Phase-C calls from 20 to 32 while keeping the same 5 splits and fewer Phase-D calls (65 vs.\ 70).
 
-\subsection{Three-Model Real-Filesystem Runs}
+\subsection{Three-Model Filesystem Runs}
 \begin{figure*}[t]
   \centering
   \includegraphics[width=0.94\textwidth]{figures/fig3_three_vendor.pdf}
-  \caption{12-episode \texttt{WorkspaceCLIAdapter} runs across three models (\texttt{pace\_sleep\_ms} excluded; zero invalid outputs across all runs).}
+  \caption{12-episode \texttt{WorkspaceCLIAdapter} runs across three models (\texttt{pace\_sleep\_ms} excluded; no invalid outputs across any run).}
   \label{fig:three_vendor}
 \end{figure*}
 
-Tables~\ref{tab:three_vendor}--\ref{tab:three_vendor_ci} and Figure~\ref{fig:three_vendor} show zero rejected JSON outputs across all three providers. On both models that solved \texttt{v1}, gains are significant ($p_{\mathrm{perm}}\le 0.0010$ on calls and tokens; $p_{\mathrm{wall}}\le 0.0015$). \texttt{gemini-3.5-flash-lite} solved 100\% in both runs, dropping calls 68 to 16 (76.47\%), tokens 31{,}428 to 8{,}855 (71.82\%), and wall time 80.7\,s to 20.8\,s (3.88$\times$, excl.\ 301.5\,s/67.5\,s sleep), with 2 splits, 2 retries, and 0 \texttt{v1} comeback calls. \texttt{qwen4-35b-a3b} also solved 100\% in both runs, cutting calls 89 to 11 (87.64\%), tokens 41{,}353 to 5{,}527 (86.63\%), and wall time 81.7\,s to 11.0\,s (7.41$\times$, excl.\ 44.0\,s/5.0\,s sleep). One split on \texttt{svc\_08} covered \texttt{svc\_09..11} with 0 calls each (89.58\% steps replayed).
+Tables~\ref{tab:three_vendor}--\ref{tab:three_vendor_ci} and Figure~\ref{fig:three_vendor} show no invalid JSON outputs across any provider. On both models that solved \texttt{v1}, gains are significant ($p_{\mathrm{perm}}\le 0.0010$ on calls and tokens; $p_{\mathrm{wall}}\le 0.0015$). \texttt{gemini-3.5-flash-lite} solved 100\% in both runs, going from 68 to 16 calls (76.47\%), 31{,}428 to 8{,}855 tokens (71.82\%), and 80.7\,s to 20.8\,s wall time (3.88$\times$, excl.\ 301.5\,s/67.5\,s sleep), with 2 splits, 2 retries, and 0 calls when returning to \texttt{v1}. \texttt{qwen4-35b-a3b} also solved 100\% in both runs, going from 89 to 11 calls (87.64\%), 41{,}353 to 5{,}527 tokens (86.63\%), and 81.7\,s to 11.0\,s wall time (7.41$\times$, excl.\ 44.0\,s/5.0\,s sleep). One split on \texttt{svc\_08} covered \texttt{svc\_09..11} with 0 calls each (89.58\% steps replayed).
 
 With thinking disabled, \texttt{deepseek-v4.1-flash-1214} looped on \texttt{v1} (0/7 solved) and hit the 120-call cap in both runs ($\Delta$calls CI $[-0.50, +0.50]$). It did solve \texttt{v2} on \texttt{svc\_07}, which saved and replayed on \texttt{svc\_08}, lifting its solve rate from 8.33\% to 16.67\% and trimming wall time from 105.4\,s to 91.5\,s (1.15$\times$).
 
-\subsection{Cross-Model Replay and \texttt{svc\_06}}
+\subsection{Switching Models and the \texttt{svc\_06} Trace}
 \begin{figure*}[t]
   \centering
   \includegraphics[width=0.92\textwidth]{figures/fig4_cross_vendor.pdf}
-  \caption{Cross-model run (\texttt{qwen4-35b-a3b} $\to$ \texttt{NONE} $\to$ \texttt{deepseek-v4.1-flash-1214}): wall time (top, log scale) and API calls (bottom). All 10 episodes passed in 17 total calls (8{,}615 tokens).}
+  \caption{Switching models mid-run (\texttt{qwen4-35b-a3b} $\to$ \texttt{NONE} $\to$ \texttt{deepseek-v4.1-flash-1214}): wall time (top, log scale) and API calls (bottom). All 10 episodes passed in 17 total calls (8{,}615 tokens).}
   \label{fig:cross}
 \end{figure*}
 
-All 10 episodes passed in 17 calls and 8{,}615 tokens (Table~\ref{tab:cross_vendor}, Figure~\ref{fig:cross}). Episodes 1 to 5 ran with \texttt{\_NullProposer} (\texttt{NONE}) in 29.0 to 36.8\,ms each, retrying through the \texttt{set\_env} error on \texttt{svc\_05} in 29.7\,ms. In Phase~3, Qwen's \texttt{v1} skill finished \texttt{svc\_08 (v1)} in 27.0\,ms without calling DeepSeek, avoiding DeepSeek's 0/7 \texttt{v1} loop.
+All 10 episodes passed in 17 calls and 8{,}615 tokens (Table~\ref{tab:cross_vendor}, Figure~\ref{fig:cross}). Episodes 1 to 5 ran with \texttt{\_NullProposer} (\texttt{NONE}) in 29.0 to 36.8\,ms each, retrying through the \texttt{set\_env} error on \texttt{svc\_05} in 29.7\,ms. In Phase~3, Qwen's \texttt{v1} file finished \texttt{svc\_08 (v1)} in 27.0\,ms without calling DeepSeek, avoiding DeepSeek's 0/7 \texttt{v1} loop.
 
 \begin{figure*}[t]
   \centering
@@ -187,26 +187,26 @@ All 10 episodes passed in 17 calls and 8{,}615 tokens (Table~\ref{tab:cross_vend
   \begin{minipage}[t]{0.49\textwidth}
     \centering
     \includegraphics[width=\linewidth]{figures/fig6_bfcl_boundary.pdf}
-    \caption{Paired $\Delta$ API calls (95\% bootstrap CI) comparing \texttt{WorkspaceCLIAdapter} against \textsc{BFCL~V4}.}
+    \caption{Change in API calls per episode (95\% bootstrap CI) comparing \texttt{WorkspaceCLIAdapter} against \textsc{BFCL~V4}.}
     \label{fig:forest}
   \end{minipage}
 \end{figure*}
 
-Checking the saved skill files shows why \texttt{svc\_06 (v2)} passed with 0 calls and \texttt{noise\_absorbed=1}. Qwen's \texttt{svc\_00 (v1)} run (\texttt{sk\_1301e3c66b2a6ead}) had called \texttt{migrate\_schema} three times as harmless no-ops (\texttt{expected\_diff=\{\}}). On \texttt{svc\_06 (v2)}, step~3 actually migrated the service (\texttt{added=[migrated(svc\_06)]}). After six clean \texttt{v1} runs, the first mismatch had $p_{(2)}=0.152<0.20$ and hit \texttt{NOISE} (Figure~\ref{fig:boundary}). The runtime retried step~3 once (\texttt{steps=9, skill\_steps=9}); since migration had just run, the retry returned no change (matching \texttt{v1}) and finished in 36.8\,ms. On \texttt{svc\_07 (v2)}, the second mismatch triggered \texttt{LATENT\_SPLIT} (\texttt{melts=1}, 3 DeepSeek calls). DeepSeek put the right negative check (\texttt{schema(\$v0,v2)}) on the \texttt{v1} skill, but typed \texttt{'v1'} instead of \texttt{'v2'} on the new branch (\texttt{skb\_04f572010dad0c09}). On \texttt{svc\_09 (v2)}, neither matched, so it fell back to 6 normal calls and saved clean 6-step \texttt{sk\_33320136ce9efa74} without touching \texttt{v1}.
+The saved files explain why \texttt{svc\_06 (v2)} passed with 0 calls and \texttt{noise\_absorbed=1}. Qwen's \texttt{svc\_00 (v1)} run (\texttt{sk\_1301e3c66b2a6ead}) had called \texttt{migrate\_schema} three times without changing anything (\texttt{expected\_diff=\{\}}). On \texttt{svc\_06 (v2)}, step~3 actually migrated the service (\texttt{added=[migrated(svc\_06)]}). After six clean \texttt{v1} runs, the first mismatch had $p_{(2)}=0.152<0.20$ and hit \texttt{NOISE} (Figure~\ref{fig:boundary}). The runtime retried step~3 once (\texttt{steps=9, skill\_steps=9}); since migration had just run, the retry returned no change (matching \texttt{v1}) and finished in 36.8\,ms. On \texttt{svc\_07 (v2)}, the second mismatch triggered \texttt{LATENT\_SPLIT} (\texttt{melts=1}, 3 DeepSeek calls). DeepSeek put the right negative check (\texttt{schema(\$v0,v2)}) on the \texttt{v1} file, but typed \texttt{'v1'} instead of \texttt{'v2'} on the new branch (\texttt{skb\_04f572010dad0c09}). On \texttt{svc\_09 (v2)}, neither matched, so it fell back to 6 normal calls and saved 6-step \texttt{sk\_33320136ce9efa74} without touching \texttt{v1}.
 
 \subsection{Where It Did Not Help: \textsc{BFCL~V4} and \textsc{AppWorld}}
-Across 14 paired \textsc{BFCL~V4} entries (243 \texttt{Apto-Memory-Live} calls, 0 rejected outputs), \texttt{macro\_invocations} was 0 (Table~\ref{tab:bfcl_boundary}, Figure~\ref{fig:forest}). On \texttt{qwen4-max} ($n=6$), calls were 117 vs.\ 97 (95\% CI $[-10.00, +1.33]$, $p_{\mathrm{perm}}=0.5000$); on \texttt{glm-5.4} ($n=8$, after adding shorter-skill preference, probe trimming, a 4-step cap, and shorter turn history, yielding 5 clean length 2--3 skills), calls were 173 vs.\ 146 (CI $[-7.25, +0.25]$, $p_{\mathrm{perm}}=0.1797$). With zero replays, those gaps are just run-to-run noise. Models already call 2-step pairs like \texttt{cd}+\texttt{touch} in parallel in one turn, and providers already cached 92.71\% to 93.86\% of prompt prefixes.
+Across 14 paired \textsc{BFCL~V4} entries (243 \texttt{Apto-Memory-Live} calls, no rejected outputs), \texttt{macro\_invocations} was 0 (Table~\ref{tab:bfcl_boundary}, Figure~\ref{fig:forest}). On \texttt{qwen4-max} ($n=6$), calls were 117 vs.\ 97 (95\% CI $[-10.00, +1.33]$, $p_{\mathrm{perm}}=0.5000$); on \texttt{glm-5.4} ($n=8$, after preferring shorter workflows, trimming probes, capping at 4 steps, and shortening turn history, leaving 5 length 2--3 files), calls were 173 vs.\ 146 (CI $[-7.25, +0.25]$, $p_{\mathrm{perm}}=0.1797$). With zero replays, those gaps are random run variation. Models already call 2-step pairs like \texttt{cd}+\texttt{touch} in parallel in one turn, and providers already cached 92.71\% to 93.86\% of prompt prefixes.
 
-Dev checks on \textsc{AppWorld}~\cite{trivedi2024appworld} ran into a separate limit: tasks requiring search loops, pagination, and branching across 457 APIs do not fit flat step lists.
+Dev checks on \textsc{AppWorld}~\cite{trivedi2024appworld} hit a different limit: tasks needing search loops, pagination, and branching across 457 APIs do not fit flat step lists.
 
 \section{Limitations}
 \label{sec:limits}
-Four gaps remain. First, as \texttt{svc\_06} showed, harmless no-op steps from the first run (\texttt{expected\_diff=\{\}}) stay in saved skills; dropping them when saving would shrink files and cut stray mismatches. Second, skills are flat step lists with no loops or branches, ruling out tasks like \textsc{AppWorld}. Third, live runs cover 12 episodes per model on one 6-action filesystem task (limited by free-tier API quotas); larger MCP tests are still needed. Fourth, pure Python stdlib favors readability over raw speed; a Rust/WASM engine for non-Python MCP gateways is left for future work.
+Four gaps remain. First, as \texttt{svc\_06} showed, harmless no-op steps from the first run (\texttt{expected\_diff=\{\}}) stay in saved files; dropping them when saving would shrink files and prevent stray mismatches. Second, saved workflows are flat step lists with no loops or branches, ruling out tasks like \textsc{AppWorld}. Third, live runs cover 12 episodes per model on one 6-action filesystem task (limited by API quota); larger MCP tests are still needed. Fourth, pure Python stdlib favors readability over raw speed; a Rust/WASM engine for non-Python MCP gateways is left for future work.
 
 \FloatBarrier
 \section{Conclusion}
 \label{sec:conclusion}
-When an agent repeats multi-step stateful tasks (roughly three or more steps) across entities, saving finished runs as checked step files removes most model calls, tokens, and latency while handling occasional errors and tool updates. On \textsc{LOCKED\_BENCH}, calls fell 84.91\% with zero stale-note errors; on real filesystem runs, calls fell 76.47\% on \texttt{gemini-3.5-flash-lite} and 87.64\% on \texttt{qwen4-35b-a3b}, and one skill saved by Qwen ran with no model and got DeepSeek past its \texttt{v1} loop. On short, varied \textsc{BFCL~V4} tasks with parallel tool calls and cached prompts, no skill fired, so plain tool calling is simpler.
+When an agent repeats multi-step stateful tasks (roughly three or more steps) across inputs, saving finished runs as checked step files removes most model calls, tokens, and latency while handling occasional errors and tool updates. On \textsc{LOCKED\_BENCH}, calls fell 84.91\% with zero outdated-note errors; on real filesystem runs, calls fell 76.47\% on \texttt{gemini-3.5-flash-lite} and 87.64\% on \texttt{qwen4-35b-a3b}, and one file saved by Qwen ran with no model and got DeepSeek past its \texttt{v1} loop. On short, varied \textsc{BFCL~V4} tasks with parallel tool calls and cached prompts, no saved workflow ran, so normal tool calling is simpler.
 
 \section{Reproducibility}
 All tables, figures, confidence intervals, and appendix rows rebuild offline from the seven checksum-verified JSONL files in \texttt{benchmarks/telemetry/}:
@@ -221,11 +221,11 @@ No API keys or human-subject data are included.
 \section{Settings and Hashes}
 \label{app:specs}
 
-Tables~\ref{tab:hparams} and~\ref{tab:parity} list kernel settings, SHA-256 digests, and provider configs.
+Tables~\ref{tab:hparams} and~\ref{tab:parity} list settings, SHA-256 digests, and provider configs.
 
 \begin{table*}[t]
 \centering
-\caption{\textsc{apto-memory} v1.1 settings and SHA-256 hashes (1{,}020 non-blank lines, no runtime dependencies, no built-in \texttt{hash()} calls).}
+\caption{apto-memory v1.1 settings and SHA-256 hashes (1{,}020 non-blank lines, no runtime dependencies, no built-in \texttt{hash()} calls).}
 \label{tab:hparams}
 \setlength{\tabcolsep}{4.5pt}
 \resizebox{\textwidth}{!}{%
@@ -265,8 +265,8 @@ Model & Provider / Format & Auth & Thinking Setting & Benchmark & Cap \\
 \texttt{gemini-3.5-flash-lite} & Google Generative Language & \texttt{x-goog-api-key} header & Default & WorkspaceCLI (12 eps) & 120 calls/mode \\
 \texttt{qwen4-35b-a3b} & Alibaba DashScope (\texttt{openai\_compat}) & Bearer header & \texttt{enable\_thinking: false} & WorkspaceCLI + Cross & 120 calls/mode \\
 \texttt{deepseek-v4.1-flash-1214} & Alibaba DashScope (\texttt{openai\_compat}) & Bearer header & \texttt{enable\_thinking: false} & WorkspaceCLI + Cross & 120 calls/mode \\
-\texttt{qwen4-max} & Alibaba DashScope (native tools) & Bearer header & \texttt{enable\_thinking: false} & \textsc{BFCL~V4} ($n=6$ pairs) & Free-tier cap \\
-\texttt{glm-5.4} & Alibaba DashScope (native tools) & Bearer header & Default (no field) & \textsc{BFCL~V4} ($n=8$ pairs) & Free-tier cap \\
+\texttt{qwen4-max} & Alibaba DashScope (native tools) & Bearer header & \texttt{enable\_thinking: false} & \textsc{BFCL~V4} ($n=6$ pairs) & API quota cap \\
+\texttt{glm-5.4} & Alibaba DashScope (native tools) & Bearer header & Default (no field) & \textsc{BFCL~V4} ($n=8$ pairs) & API quota cap \\
 \bottomrule
 \end{tabular}}
 \end{table*}
@@ -290,7 +290,7 @@ Tables~\ref{tab:perseed_locked}--\ref{tab:perentry_bfcl} list every individual l
 \section{\texttt{MCPToolProxy} and Wheel Check}
 \label{app:mcp}
 {\small\raggedright
-\texttt{src/apto\_adapters/mcp\_proxy.py} (210 non-blank lines, stdlib only) wraps callable or stdio MCP JSON-RPC~2.0 servers (\texttt{tools/list}, \texttt{tools/call}) and saves SHA-256-checked JSONL skills. Its SHA-256 digest is:\\
+\texttt{src/apto\_adapters/mcp\_proxy.py} (210 non-blank lines, stdlib only) wraps callable or stdio MCP JSON-RPC~2.0 servers (\texttt{tools/list}, \texttt{tools/call}) and saves SHA-256-checked JSONL files. Its SHA-256 digest is:\\
 {\scriptsize\ttfamily 60413ba12e56bf4cb5e55ed91c455b6e\\8ca09b06c1d41efd5b6f9c6ef7e57394}\\
 Table~\ref{tab:mcp_audit} lists the isolated \texttt{--no-deps} wheel checks.\par}
 
@@ -307,7 +307,7 @@ Check & Scope & Result \\
 Zero-dep wheel import & Outside source tree (\texttt{1.1.0}) & PASS \\
 CLI entrypoint & \texttt{apto-mcp-proxy --version/--help} & PASS \\
 SHA-256 check & Edited JSONL skill byte & \texttt{ValueError} \\
-\texttt{PYTHONHASHSEED} check & Seeds \texttt{1} vs.\ \texttt{999} (kernel + MCP) & Byte-identical \\
+\texttt{PYTHONHASHSEED} check & Seeds \texttt{1} vs.\ \texttt{999} (core + MCP) & Byte-identical \\
 Built-in \texttt{hash()} / secrets & Release source, docs, logs & \texttt{0} / \texttt{0} leaks \\
 Frozen hash check & 30 frozen files + release \texttt{src/} & \texttt{0} mismatches \\
 Release \texttt{pytest} suite & Against installed wheel & 12/12 passed \\
