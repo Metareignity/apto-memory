@@ -109,7 +109,7 @@ Use it when an agent repeats multi-step stateful tasks (about 3+ steps), or when
 python scripts/verify_paper_numbers.py
 ```
 
-The exact benchmark harnesses and prompts (`OP_DOCS`, `_SYS_ACTION`, `_SYS_PATCH`, `STREAM_12`, `CROSS_SCHEDULE`, `BenchOracleProposer`) are in [experiments/](experiments/). Telemetry JSONLs are LF-normalized via `.gitattributes` for cross-platform checksum verification (original Windows CRLF digests are recorded in `benchmarks/WINDOWS_CRLF_ORIG_SHA256.txt`). The unreviewed preprint PDF is at [paper/apto_memory_v1_1.pdf](paper/apto_memory_v1_1.pdf) (source in [paper/main.tex](paper/main.tex), arXiv-ready source bundle in [paper/apto_memory_arxiv.tar.gz](paper/apto_memory_arxiv.tar.gz); not yet submitted to arXiv or Zenodo). See [REPRODUCE.md](REPRODUCE.md) for offline and live runs.
+The exact benchmark harnesses and prompts (`OP_DOCS`, `_SYS_ACTION`, `_SYS_PATCH`, `STREAM_12`, `CROSS_SCHEDULE`, `BenchOracleProposer`) are in [experiments/](experiments/). Telemetry JSONLs are LF-normalized via `.gitattributes` for cross-platform checksum verification (original Windows CRLF digests are recorded in `benchmarks/WINDOWS_CRLF_ORIG_SHA256.txt`). The unreviewed preprint PDF is at [paper/apto_memory_v1_1.pdf](paper/apto_memory_v1_1.pdf) (archived on Zenodo: [10.5281/zenodo.25877379](https://doi.org/10.5281/zenodo.25877379), source in [paper/main.tex](paper/main.tex), arXiv source bundle in [paper/apto_memory_arxiv.tar.gz](paper/apto_memory_arxiv.tar.gz)). See [REPRODUCE.md](REPRODUCE.md) for offline and live runs.
 
 ## Packaging note
 
