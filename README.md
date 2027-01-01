@@ -2,6 +2,8 @@
 
 A small Python library (1,020 lines, stdlib only) that saves repeated LLM tool workflows so later runs can replay them without calling the model again.
 
+![Overview of apto-memory v1.1](docs/overview.png)
+
 ## How it works
 
 The first time an agent solves a task, `apto-memory` turns concrete IDs (like `svc_01`) into variables (`$v0`, `$v1`) and saves the tool steps, preconditions, and expected state changes as a SHA-256-checked JSONL file.
@@ -68,6 +70,8 @@ Full numbers, error analyses, and confidence intervals are in the [preprint PDF]
 
 Real filesystem task (`WorkspaceCLIAdapter`, 12 episodes, rate-limit sleep excluded):
 
+![Three-model filesystem results](docs/results.png)
+
 | Model | Solved | API calls | Tokens | Time |
 |---|---|---:|---:|---:|
 | `gemini-3.5-flash-lite` | 100% -> 100% | 68 -> 16 (-76%) | 31,428 -> 8,855 (-72%) | 80.7s -> 20.8s (3.88x) |
@@ -94,4 +98,4 @@ python scripts/verify_paper_numbers.py
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).

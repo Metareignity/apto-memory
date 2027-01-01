@@ -25,6 +25,7 @@ from scipy.stats import t as student_t
 ROOT = Path(__file__).resolve().parents[1]
 BENCH = ROOT / "benchmarks"
 PAPER = ROOT / "paper"
+DOCS_DIR = ROOT / "docs"
 FIG_DIR = PAPER / "figures"
 TAB_DIR = PAPER / "tables"
 
@@ -115,7 +116,7 @@ def make_fig1_architecture() -> None:
     def box(x: float, y: float, w: float, h: float, title: str, body: str, fc: str, ec: str, tcol: str = "#111111", ty: float = 0.14, by: float = -0.27) -> None:
         ax.add_patch(FancyBboxPatch((x, y), w, h, boxstyle="round,pad=0.05,rounding_size=0.14", facecolor=fc, edgecolor=ec, linewidth=1.55, zorder=2))
         ax.text(x + w / 2, y + h - ty, title, ha="center", va="top", fontsize=8.55, fontweight="bold", color=tcol, linespacing=1.18, zorder=3)
-        ax.text(x + w / 2, y + h / 2 + by, body, ha="center", va="center", fontsize=7.2, color="#222222", linespacing=1.35, zorder=3)
+        ax.text(x + w / 2, y + h / 2 + by, body, ha="center", va="center", fontsize=7.2, color="#222222", linespacing=1.35, zorder=3, parse_math=False)
 
     def arrow(x1: float, y1: float, x2: float, y2: float, label: str = "", col: str = "#333333", ls: str = "-", rad: float = 0.0, lpos: tuple[float, float] | None = None, lbg: str = "white") -> None:
         ax.add_patch(FancyArrowPatch((x1, y1), (x2, y2), connectionstyle=f"arc3,rad={rad}", arrowstyle="-|>,head_length=5.5,head_width=3.2", color=col, linestyle=ls, linewidth=1.45, zorder=4))
@@ -174,7 +175,7 @@ def make_fig1_architecture() -> None:
     arrow(2.30, 3.19, 2.84, 3.19, label="JSON", col=OI["orange"], lpos=(2.57, 3.44))
     arrow(4.86, 3.19, 5.14, 3.19)
     arrow(7.24, 3.19, 7.52, 3.19)
-    arrow(9.62, 3.19, 9.90, 3.19, label="act", col=OI["green"], lpos=(9.76, 3.44))
+    arrow(9.62, 3.19, 9.90, 3.19, label="act", col=OI["green"], lpos=(9.76, 3.55))
 
     # Top bus: ContradictionPacket from OutcomeDist? Put slow-path escalation cleanly ABOVE dashed box!
     ax.plot([10.90, 10.90, 1.24, 1.24], [4.02, 4.76, 4.76, 4.08], color=OI["vermilion"], ls="--", lw=1.4, zorder=4)
@@ -205,6 +206,7 @@ def make_fig1_architecture() -> None:
 
     fig.tight_layout(pad=0.22)
     fig.savefig(FIG_DIR / "fig1_architecture.pdf", bbox_inches="tight")
+    fig.savefig(DOCS_DIR / "overview.png", dpi=180, bbox_inches="tight")
     plt.close(fig)
 
 
@@ -302,6 +304,7 @@ def make_fig3_three_vendor(gem: list[dict[str, Any]], qwn: list[dict[str, Any]],
     fig.legend(h, l, loc="upper center", ncol=2, frameon=False, bbox_to_anchor=(0.5, 1.04), fontsize=8.6)
     fig.tight_layout(rect=(0, 0, 1, 0.96), w_pad=1.8)
     fig.savefig(FIG_DIR / "fig3_three_vendor.pdf", bbox_inches="tight")
+    fig.savefig(DOCS_DIR / "results.png", dpi=180, bbox_inches="tight")
     plt.close(fig)
 
 
@@ -647,6 +650,7 @@ Model & Entry ID & Pass (St/Ap) & Calls (St/Ap) & Total Tok (St/Ap) & Cached Tok
 
 
 def main() -> None:
+    DOCS_DIR.mkdir(parents=True, exist_ok=True)
     FIG_DIR.mkdir(parents=True, exist_ok=True)
     TAB_DIR.mkdir(parents=True, exist_ok=True)
     verify_checksums()
